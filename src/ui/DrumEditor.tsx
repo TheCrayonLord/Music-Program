@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useRef } from 'react'
-import { clearPatternTrack, setPatternLength, toggleHit } from '../model/project'
-import { DRUM_VOICES, PATTERN_LENGTHS } from '../model/types'
-import type { DrumVoice } from '../model/types'
+import { clearPatternTrack, hitLevel, setHit, setPatternLength } from '../model/project'
+import { DRUM_VOICES, PATTERN_LENGTHS, STRENGTH_VELOCITY } from '../model/types'
+import type { DrumVoice, Strength } from '../model/types'
 import { RadioGroup } from './RadioGroup'
 import { useStore, useStoreApi } from '../state/store'
 import { VOICE_LABELS } from './labels'
+import { StrengthPicker } from './StrengthPicker'
 import { usePlayback, useStepPosition } from './playback'
 
 export function PatternLengthPicker({ patternId, length }: { patternId: string; length: number }) {
@@ -28,7 +29,7 @@ let paintCounter = 0
 interface CellProps {
   voice: DrumVoice
   step: number
-  on: boolean
+  level: 0 | Strength
   playhead: boolean
   onDown(voice: DrumVoice, step: number, e: React.PointerEvent): void
   onEnter(voice: DrumVoice, step: number, e: React.PointerEvent): void
@@ -36,9 +37,20 @@ interface CellProps {
 }
 
 /** Memoised so that a step tick re-renders only the cells entering or leaving the playhead. */
-const Cell = memo(function Cell({ voice, step, on, playhead, onDown, onEnter, onTap }: CellProps) {
+const Cell = memo(function Cell({
+  voice,
+  step,
+  level,
+  playhead,
+  onDown,
+  onEnter,
+  onTap,
+}: CellProps) {
+  const on = level !== 0
   const classes = ['cell']
   if (on) classes.push('on')
+  if (level === 1) classes.push('soft')
+  if (level === 3) classes.push('loud')
   if (Math.floor(step / 4) % 2 === 1) classes.push('alt')
   if (playhead) classes.push('playhead')
   return (
@@ -46,6 +58,7 @@ const Cell = memo(function Cell({ voice, step, on, playhead, onDown, onEnter, on
       className={classes.join(' ')}
       aria-label={`${VOICE_LABELS[voice]} step ${step + 1}`}
       aria-pressed={on}
+      title={level === 1 ? 'Soft hit' : level === 3 ? 'Loud hit' : undefined}
       onPointerDown={(e) => onDown(voice, step, e)}
       onPointerEnter={(e) => onEnter(voice, step, e)}
       onClick={(e) => onTap(voice, step, e)}
@@ -62,11 +75,10 @@ export function DrumEditor() {
   )
   const pos = useStepPosition()
   const playStep = pos && pos.patternId === pattern.id ? pos.step : -1
-  const hits = pattern.drumHits[trackId] ?? {}
   const patternId = pattern.id
 
-  // A mouse drag paints every cell it crosses with the state the first cell was given.
-  const paint = useRef<{ on: boolean; key: string } | null>(null)
+  // A mouse drag paints every cell it crosses with what the first cell was given.
+  const paint = useRef<{ level: 0 | Strength; key: string } | null>(null)
   // The click that follows a mouse press must not toggle the cell a second time.
   const skipClick = useRef(false)
   useEffect(() => {
@@ -81,21 +93,33 @@ export function DrumEditor() {
     }
   }, [])
 
-  const isOn = useCallback(
+  const levelAt = useCallback(
     (voice: DrumVoice, step: number) => {
       const current = store.getState().project.patterns.find((p) => p.id === patternId)
-      return current?.drumHits[trackId]?.[voice]?.[step] === true
+      return current ? hitLevel(current, trackId, voice, step) : 0
     },
     [store, patternId, trackId],
   )
 
-  const setCell = useCallback(
-    (voice: DrumVoice, step: number, on: boolean, key?: string) => {
-      if (isOn(voice, step) === on) return
-      store.edit((p) => toggleHit(p, patternId, trackId, voice, step), key)
-      if (on) engine.preview(trackId, { voice })
+  /**
+   * What a press on a cell should leave there: an empty cell gets a hit of the chosen
+   * strength, a hit of another strength is changed to it, and a hit that already has it goes.
+   */
+  const pressResult = useCallback(
+    (voice: DrumVoice, step: number): 0 | Strength => {
+      const chosen = store.getState().ui.strength
+      return levelAt(voice, step) === chosen ? 0 : chosen
     },
-    [store, engine, isOn, patternId, trackId],
+    [store, levelAt],
+  )
+
+  const setCell = useCallback(
+    (voice: DrumVoice, step: number, level: 0 | Strength, key?: string) => {
+      if (levelAt(voice, step) === level) return
+      store.edit((p) => setHit(p, patternId, trackId, voice, step, level), key)
+      if (level !== 0) engine.preview(trackId, { voice, velocity: STRENGTH_VELOCITY[level] })
+    },
+    [store, engine, levelAt, patternId, trackId],
   )
 
   const onDown = useCallback(
@@ -103,12 +127,12 @@ export function DrumEditor() {
       skipClick.current = false
       // Touch drags scroll the grid; touch taps arrive as clicks.
       if (e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) return
-      const on = !isOn(voice, step)
-      paint.current = { on, key: `paint:${++paintCounter}` }
+      const level = pressResult(voice, step)
+      paint.current = { level, key: `paint:${++paintCounter}` }
       skipClick.current = true
-      setCell(voice, step, on, paint.current.key)
+      setCell(voice, step, level, paint.current.key)
     },
-    [isOn, setCell],
+    [pressResult, setCell],
   )
 
   const onEnter = useCallback(
@@ -119,7 +143,7 @@ export function DrumEditor() {
         paint.current = null
         return
       }
-      setCell(voice, step, paint.current.on, paint.current.key)
+      setCell(voice, step, paint.current.level, paint.current.key)
     },
     [setCell],
   )
@@ -128,15 +152,16 @@ export function DrumEditor() {
     (voice: DrumVoice, step: number, e: React.MouseEvent) => {
       const handledByPress = skipClick.current && e.detail !== 0
       skipClick.current = false
-      if (!handledByPress) setCell(voice, step, !isOn(voice, step))
+      if (!handledByPress) setCell(voice, step, pressResult(voice, step))
     },
-    [isOn, setCell],
+    [pressResult, setCell],
   )
 
   return (
     <div className="drum-editor">
       <div className="editor-tools">
         <PatternLengthPicker patternId={pattern.id} length={pattern.lengthSteps} />
+        <StrengthPicker />
         <button onClick={() => store.edit((p) => clearPatternTrack(p, pattern.id, trackId))}>
           Clear
         </button>
@@ -161,7 +186,7 @@ export function DrumEditor() {
                   key={step}
                   voice={voice}
                   step={step}
-                  on={hits[voice]?.[step] === true}
+                  level={hitLevel(pattern, trackId, voice, step)}
                   playhead={step === playStep}
                   onDown={onDown}
                   onEnter={onEnter}

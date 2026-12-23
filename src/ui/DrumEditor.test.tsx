@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
+import { hitLevel } from '../model/project'
 import { renderApp } from './test-utils'
 
 const cell = (voice: string, step: number) =>
@@ -16,7 +17,7 @@ test('renders 8 rows × 16 cells; tapping row kick col 4 turns it on and calls p
   await user.click(cell('Kick', 4))
   expect(hits(store, 'kick')[4]).toBe(true)
   expect(cell('Kick', 4)).toHaveAttribute('aria-pressed', 'true')
-  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'kick' })
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'kick', velocity: 0.8 })
 })
 
 test('tapping an on cell turns it off without preview', async () => {
@@ -123,4 +124,41 @@ test('hovering with no button held does not paint, even if the release was never
   fireEvent.pointerEnter(cell('Snare', 1), { pointerId: 1, buttons: 0 })
   fireEvent.pointerEnter(cell('Snare', 2), { pointerId: 1, buttons: 1 })
   expect(hits(store, 'snare').slice(0, 3)).toEqual([true, false, false])
+})
+
+// --- hit strength ---
+
+function level(store: ReturnType<typeof renderApp>['store'], step: number) {
+  const { project } = store.getState()
+  return hitLevel(project.patterns[0], project.tracks[0].id, 'kick', step)
+}
+
+test('with Loud chosen, a tap adds a loud hit and the cell shows it', async () => {
+  const { user, store } = renderApp()
+  await user.click(screen.getByRole('radio', { name: 'Loud' }))
+  await user.click(cell('Kick', 0))
+  expect(level(store, 0)).toBe(3)
+  expect(cell('Kick', 0)).toHaveClass('on', 'loud')
+})
+
+test('tapping a hit of another strength changes it; tapping it again removes it', async () => {
+  const { user, store, engine } = renderApp()
+  await user.click(cell('Kick', 0))
+  expect(level(store, 0)).toBe(2)
+  await user.click(screen.getByRole('radio', { name: 'Soft' }))
+  engine.preview.mockClear()
+  await user.click(cell('Kick', 0))
+  expect(level(store, 0)).toBe(1)
+  expect(cell('Kick', 0)).toHaveClass('soft')
+  expect(engine.preview).toHaveBeenCalled()
+  await user.click(cell('Kick', 0))
+  expect(level(store, 0)).toBe(0)
+})
+
+test('the chosen strength is remembered when you switch tracks and come back', async () => {
+  const { user } = renderApp()
+  await user.click(screen.getByRole('radio', { name: 'Loud' }))
+  await user.click(screen.getByRole('button', { name: 'Edit Bass' }))
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  expect(screen.getByRole('radio', { name: 'Loud' })).toBeChecked()
 })

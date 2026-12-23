@@ -27,6 +27,11 @@ export const SWING_MAX = 0.6
 export const PITCH_MIN = 24
 export const PITCH_MAX = 96
 export const DEFAULT_VELOCITY = 0.8
+
+/** How hard a drum hit or note is played: 1 soft, 2 normal, 3 loud. */
+export type Strength = 1 | 2 | 3
+export const STRENGTHS = [1, 2, 3] as const
+export const STRENGTH_VELOCITY: Record<Strength, number> = { 1: 0.45, 2: DEFAULT_VELOCITY, 3: 1 }
 export const CUTOFF_MIN = 100
 export const CUTOFF_MAX = 10000
 export const ATTACK_MIN = 0.001
@@ -74,6 +79,11 @@ export interface Pattern {
   lengthSteps: PatternLength
   /** By track id. Hit arrays always have MAX_STEPS entries. */
   drumHits: Record<string, Partial<Record<DrumVoice, boolean[]>>>
+  /**
+   * By track id: the strength of each hit, where it is not normal. Absent (as in projects
+   * saved before strengths existed), 0 or 2 all mean normal. Arrays have MAX_STEPS entries.
+   */
+  hitLevels?: Record<string, Partial<Record<DrumVoice, number[]>>>
   /** By track id. */
   notes: Record<string, Note[]>
 }

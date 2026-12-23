@@ -1,5 +1,5 @@
-import { audibleTrackIds } from './project'
-import { DEFAULT_VELOCITY, DRUM_VOICES } from './types'
+import { audibleTrackIds, hitLevel } from './project'
+import { DRUM_VOICES, STRENGTH_VELOCITY } from './types'
 import type { DrumVoice, Project } from './types'
 
 export type Trigger =
@@ -18,8 +18,9 @@ export function stepTriggers(p: Project, patternId: string, step: number): Trigg
       const hits = pattern.drumHits[track.id]
       if (!hits) continue
       for (const voice of DRUM_VOICES) {
-        if (hits[voice]?.[step]) {
-          out.push({ trackId: track.id, kind: 'drum', voice, velocity: DEFAULT_VELOCITY })
+        const level = hitLevel(pattern, track.id, voice, step)
+        if (level !== 0) {
+          out.push({ trackId: track.id, kind: 'drum', voice, velocity: STRENGTH_VELOCITY[level] })
         }
       }
     } else {

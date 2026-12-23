@@ -1,12 +1,14 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { PlayMode } from '../audio/engine'
-import type { Project } from '../model/types'
+import type { Project, Strength } from '../model/types'
 
 export interface UiState {
   patternId: string
   trackId: string
   /** Which block of the song is selected (the same pattern can sit in several). */
   slot: number
+  /** Strength given to new drum hits and notes. */
+  strength: Strength
   mode: PlayMode
   screen: 'main' | 'editor' | 'settings' | 'projects'
 }
@@ -59,6 +61,7 @@ export function createStore(
   let project = initial
   let ui: UiState = {
     slot: 0,
+    strength: 2,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,
     mode: 'pattern',

@@ -24,7 +24,10 @@ export interface Engine {
   /** Which pattern loops in pattern mode; takes effect on the next step. */
   setPattern(patternId: string): void
   /** Plays one sound right away, for taps on keys and drum cells. */
-  preview(trackId: string, what: { voice: DrumVoice } | { pitch: number }): void
+  preview(
+    trackId: string,
+    what: { voice: DrumVoice; velocity?: number } | { pitch: number; velocity?: number },
+  ): void
   /** Re-applies volumes, sends, sounds and tracks from the project. */
   sync(p: Project): void
   /** Called as each step sounds, and with null when playback stops. */
@@ -148,10 +151,14 @@ export function createEngine(getProject: () => Project): Engine {
         const time = Tone.now()
         const stepSec = stepSeconds(p.bpm)
         if ('voice' in what) {
-          r.trigger({ trackId, kind: 'drum', voice: what.voice, velocity: 0.8 }, time, stepSec)
+          r.trigger(
+            { trackId, kind: 'drum', voice: what.voice, velocity: what.velocity ?? 0.8 },
+            time,
+            stepSec,
+          )
         } else {
           r.trigger(
-            { trackId, kind: 'note', pitch: what.pitch, velocity: 0.8, lengthSteps: 2 },
+            { trackId, kind: 'note', pitch: what.pitch, velocity: what.velocity ?? 0.8, lengthSteps: 2 },
             time,
             stepSec,
           )

@@ -22,6 +22,7 @@ import type {
   Note,
   Pattern,
   PatternLength,
+  Strength,
   Project,
   SynthParams,
   SynthPreset,
@@ -151,6 +152,18 @@ function isPattern(v: unknown): boolean {
           hits.every((h) => typeof h === 'boolean'),
       ),
   )
+  const levelsOk =
+    v.hitLevels === undefined ||
+    (isRecord(v.hitLevels) &&
+      Object.values(v.hitLevels).every(
+        (byVoice) =>
+          isRecord(byVoice) &&
+          Object.values(byVoice).every(
+            (levels) =>
+              Array.isArray(levels) && levels.length === MAX_STEPS && levels.every(isNum),
+          ),
+      ))
+  if (!levelsOk) return false
   const notesOk = Object.values(v.notes).every(
     (notes) => Array.isArray(notes) && notes.every(isNote),
   )
@@ -241,7 +254,7 @@ export function removeTrack(p: Project, trackId: string): Project {
     patterns: p.patterns.map((pat) => {
       const { [trackId]: _hits, ...drumHits } = pat.drumHits
       const { [trackId]: _notes, ...notes } = pat.notes
-      return { ...pat, drumHits, notes }
+      return withoutLevels({ ...pat, drumHits, notes }, trackId)
     }),
   }
 }
@@ -291,6 +304,49 @@ export function updateTrack(
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? next : t)) }
 }
 
+function withoutLevels(pat: Pattern, trackId: string): Pattern {
+  if (!pat.hitLevels || !(trackId in pat.hitLevels)) return pat
+  const { [trackId]: _levels, ...hitLevels } = pat.hitLevels
+  return { ...pat, hitLevels }
+}
+
+/** 0 when there is no hit on that step, otherwise its strength. */
+export function hitLevel(pat: Pattern, trackId: string, voice: DrumVoice, step: number): 0 | Strength {
+  if (pat.drumHits[trackId]?.[voice]?.[step] !== true) return 0
+  const level = pat.hitLevels?.[trackId]?.[voice]?.[step]
+  return level === 1 || level === 3 ? level : 2
+}
+
+/** Puts a hit of the given strength on a step, or removes the hit with level 0. */
+export function setHit(
+  p: Project,
+  patternId: string,
+  trackId: string,
+  voice: DrumVoice,
+  step: number,
+  level: 0 | Strength,
+): Project {
+  if (findTrack(p, trackId)?.kind !== 'drums') return p
+  if (!Number.isInteger(step) || step < 0 || step >= MAX_STEPS) return p
+  if (!DRUM_VOICES.includes(voice)) return p
+  if (level !== 0 && level !== 1 && level !== 2 && level !== 3) return p
+  return mapPattern(p, patternId, (pat) => {
+    if (hitLevel(pat, trackId, voice, step) === level) return pat
+    const trackHits = pat.drumHits[trackId] ?? {}
+    const hits = Array.from({ length: MAX_STEPS }, (_, i) => trackHits[voice]?.[i] === true)
+    hits[step] = level !== 0
+    const trackLevels = pat.hitLevels?.[trackId] ?? {}
+    const levels = Array.from({ length: MAX_STEPS }, (_, i) => trackLevels[voice]?.[i] ?? 0)
+    levels[step] = level
+    return {
+      ...pat,
+      drumHits: { ...pat.drumHits, [trackId]: { ...trackHits, [voice]: hits } },
+      hitLevels: { ...pat.hitLevels, [trackId]: { ...trackLevels, [voice]: levels } },
+    }
+  })
+}
+
+/** Turns a hit on (at normal strength) or off. */
 export function toggleHit(
   p: Project,
   patternId: string,
@@ -298,15 +354,10 @@ export function toggleHit(
   voice: DrumVoice,
   step: number,
 ): Project {
-  if (findTrack(p, trackId)?.kind !== 'drums') return p
-  if (!Number.isInteger(step) || step < 0 || step >= MAX_STEPS) return p
-  if (!DRUM_VOICES.includes(voice)) return p
-  return mapPattern(p, patternId, (pat) => {
-    const trackHits = pat.drumHits[trackId] ?? {}
-    const hits = Array.from({ length: MAX_STEPS }, (_, i) => trackHits[voice]?.[i] === true)
-    hits[step] = !hits[step]
-    return { ...pat, drumHits: { ...pat.drumHits, [trackId]: { ...trackHits, [voice]: hits } } }
-  })
+  const pat = p.patterns.find((x) => x.id === patternId)
+  if (!pat) return p
+  const on = pat.drumHits[trackId]?.[voice]?.[step] === true
+  return setHit(p, patternId, trackId, voice, step, on ? 0 : 2)
 }
 
 function noteIsFinite(n: Omit<Note, 'id'>): boolean {
@@ -427,7 +478,7 @@ export function clearPatternTrack(p: Project, patternId: string, trackId: string
     if (!(trackId in pat.drumHits) && !(trackId in pat.notes)) return pat
     const { [trackId]: _hits, ...drumHits } = pat.drumHits
     const { [trackId]: _notes, ...notes } = pat.notes
-    return { ...pat, drumHits, notes }
+    return withoutLevels({ ...pat, drumHits, notes }, trackId)
   })
 }
 

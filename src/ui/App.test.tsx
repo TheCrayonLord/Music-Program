@@ -144,3 +144,15 @@ test('a play that fails to start returns the button to Play', async () => {
   expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument()
   expect(engine.stop).toHaveBeenCalled()
 })
+
+test('a project changed in another tab shows a reload banner instead of overwriting it', async () => {
+  const { CONFLICT_MESSAGE } = await import('../storage/db')
+  const { user, store } = renderApp(undefined, async () => {
+    throw new Error(CONFLICT_MESSAGE)
+  })
+  await user.click(screen.getByRole('button', { name: 'Mute Drums' }))
+  await act(() => store.flush())
+  const alert = screen.getByRole('alert')
+  expect(alert).toHaveTextContent('changed in another tab or window')
+  expect(within(alert).getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+})

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { StoreContext, useStore } from '../state/store'
+import { CONFLICT_MESSAGE } from '../storage/db'
 import type { Store } from '../state/store'
 import { Arrangement } from './Arrangement'
 import { DrumEditor } from './DrumEditor'
@@ -22,15 +23,25 @@ function Shell({ store }: { store: Store }) {
   return (
     <div className="app" data-screen={screen}>
       <Transport />
-      {saveError !== null && (
+      {saveError === CONFLICT_MESSAGE ? (
         <div className="banner" role="alert">
           <span>
-            Couldn't save on this device — your work will be lost when you close this page.
+            This project was changed in another tab or window. Reload to get the latest version —
+            changes made here since then are not being saved.
           </span>
-          <button aria-label="Dismiss" onClick={() => store.dismissSaveError()}>
-            ✕
-          </button>
+          <button onClick={() => window.location.reload()}>Reload</button>
         </div>
+      ) : (
+        saveError !== null && (
+          <div className="banner" role="alert">
+            <span>
+              Couldn't save on this device — your work will be lost when you close this page.
+            </span>
+            <button aria-label="Dismiss" onClick={() => store.dismissSaveError()}>
+              ✕
+            </button>
+          </div>
+        )
       )}
       <main className="workspace">
         <section className="pane tracks" aria-label="Tracks">

@@ -44,7 +44,11 @@ const RETRY_MS = 5000
 /** Same-key edits further apart than this are separate gestures, so separate undo steps. */
 const MERGE_WINDOW_MS = 1000
 
-export function createStore(initial: Project, save?: (p: Project) => Promise<void>): Store {
+export function createStore(
+  initial: Project,
+  /** `expectedUpdatedAt` is the stored version this save means to replace. */
+  save?: (p: Project, expectedUpdatedAt?: number) => Promise<void>,
+): Store {
   let project = initial
   let ui: UiState = {
     patternId: initial.patterns[0].id,
@@ -58,6 +62,8 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
   let dirty = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastMergeKey: string | null = null
+  /** updatedAt of the version of the open project that storage is believed to hold. */
+  let storedStamp = initial.updatedAt
   let lastEditAt = 0
   let state: StoreState
   const listeners = new Set<() => void>()
@@ -95,7 +101,8 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
     dirty = false
     const saving = project
     try {
-      await save!(saving)
+      await save!(saving, storedStamp)
+      if (project.id === saving.id) storedStamp = saving.updatedAt
       if (saveError !== null) {
         saveError = null
         emit()
@@ -190,6 +197,7 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
       cancelTimer()
       dirty = false
       lastMergeKey = null
+      storedStamp = p.updatedAt
       project = p
       past = []
       future = []

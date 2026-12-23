@@ -244,3 +244,34 @@ test('edits with the same merge key more than a second apart are separate undo s
   s.undo()
   expect(s.getState().project.bpm).toBe(90)
 })
+
+test('each save says which stored version it expects to replace', async () => {
+  const save = vi.fn(async (_p: Project, _expected?: number) => {})
+  vi.setSystemTime(1000)
+  const s = createStore({ ...createProject(), updatedAt: 5 }, save)
+  s.edit((p) => setBpm(p, 90))
+  await s.flush()
+  expect(save.mock.calls[0][1]).toBe(5)
+  vi.setSystemTime(2000)
+  s.edit((p) => setBpm(p, 91))
+  await s.flush()
+  expect(save.mock.calls[1][1]).toBe(1000)
+  const other = { ...createProject('Other'), updatedAt: 77 }
+  s.open(other)
+  s.edit((p) => setBpm(p, 92))
+  await s.flush()
+  expect(save.mock.calls[2][1]).toBe(77)
+})
+
+test('a failed save does not move the expected version', async () => {
+  let fail = true
+  const save = vi.fn(async (_p: Project, _expected?: number) => {
+    if (fail) throw new Error('nope')
+  })
+  const s = createStore({ ...createProject(), updatedAt: 5 }, save)
+  s.edit((p) => setBpm(p, 90))
+  await s.flush()
+  fail = false
+  await s.flush()
+  expect(save.mock.calls.map((c) => c[1])).toEqual([5, 5])
+})

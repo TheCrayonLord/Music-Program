@@ -63,3 +63,26 @@ test('when storage is unavailable, list is empty, load is null and save rejects'
   expect(await loadProject('x')).toBeNull()
   await expect(saveProject(createProject())).rejects.toThrow()
 })
+
+// --- final review: two tabs on one project ---
+
+import { CONFLICT_MESSAGE } from './db'
+
+test('a save that expects an older stored version is refused instead of overwriting newer work', async () => {
+  const mine = { ...createProject('Song'), updatedAt: 100 }
+  await saveProject(mine)
+  // Another tab saves a newer version of the same project.
+  await saveProject({ ...mine, bpm: 90, updatedAt: 200 }, 100)
+  // This tab still believes version 100 is what is stored.
+  await expect(saveProject({ ...mine, bpm: 70, updatedAt: 300 }, 100)).rejects.toThrow(
+    CONFLICT_MESSAGE,
+  )
+  expect((await loadProject(mine.id))?.bpm).toBe(90)
+})
+
+test('a save whose expectation matches, or a first save, goes through', async () => {
+  const p = { ...createProject('Song'), updatedAt: 100 }
+  await saveProject(p, 100) // nothing stored yet
+  await saveProject({ ...p, bpm: 90, updatedAt: 200 }, 100)
+  expect((await loadProject(p.id))?.bpm).toBe(90)
+})

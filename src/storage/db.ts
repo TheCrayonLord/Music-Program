@@ -76,9 +76,45 @@ export async function loadProject(id: string): Promise<Project | null> {
   }
 }
 
-/** Rejects when the device cannot store the project (no storage, quota, private mode). */
-export async function saveProject(p: Project): Promise<void> {
-  await run('readwrite', (s) => s.put(p))
+export const CONFLICT_MESSAGE = 'This project was changed in another tab or window.'
+
+/**
+ * Stores a project. Rejects when the device cannot store it (no storage, quota, private mode).
+ *
+ * `expectedUpdatedAt` is the version the caller believes is stored. If something else has
+ * saved a different version since (the same project open in another tab), the save is refused
+ * with CONFLICT_MESSAGE rather than silently erasing that work. The check and the write share
+ * one transaction, so two tabs cannot both pass it.
+ */
+export async function saveProject(p: Project, expectedUpdatedAt?: number): Promise<void> {
+  const db = await openDb()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
+      let conflict = false
+      const existing = store.get(p.id)
+      existing.onsuccess = () => {
+        const stored: unknown = existing.result
+        if (
+          expectedUpdatedAt !== undefined &&
+          isProject(stored) &&
+          stored.updatedAt !== expectedUpdatedAt
+        ) {
+          conflict = true
+          tx.abort()
+          return
+        }
+        store.put(p)
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Storage error'))
+      tx.onabort = () =>
+        reject(conflict ? new Error(CONFLICT_MESSAGE) : (tx.error ?? new Error('Storage error')))
+    })
+  } finally {
+    db.close()
+  }
 }
 
 export async function deleteProject(id: string): Promise<void> {

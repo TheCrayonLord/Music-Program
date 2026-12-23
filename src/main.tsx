@@ -26,13 +26,26 @@ async function initialProject(): Promise<Project> {
   return createProject()
 }
 
+/** Storage that never answers must not leave a blank page. */
+async function initialProjectOrFresh(): Promise<Project> {
+  const giveUp = new Promise<Project>((resolve) => setTimeout(() => resolve(createProject()), 3000))
+  return Promise.race([initialProject().catch(() => createProject()), giveUp])
+}
+
 async function boot() {
-  const store = createStore(await initialProject(), saveProject)
+  const store = createStore(await initialProjectOrFresh(), saveProject)
   const engine = createEngine(() => store.getState().project)
 
   let openId = store.getState().project.id
+  let askedToPersist = false
   setLastProjectId(openId)
   store.subscribe(() => {
+    if (!askedToPersist && store.getState().canUndo) {
+      // Once there is real work, ask the browser not to clear this site's storage when it
+      // tidies up (Safari does so for sites left unused for a while).
+      askedToPersist = true
+      void navigator.storage?.persist?.().catch(() => {})
+    }
     const id = store.getState().project.id
     if (id !== openId) {
       openId = id

@@ -18,9 +18,7 @@ test('make a beat, reload, it is still there, export it', async ({ page }) => {
 
   await page.waitForTimeout(700) // autosave
   await page.reload()
-  if (await page.getByRole('button', { name: 'Edit Drums' }).isVisible()) {
-    await page.getByRole('button', { name: 'Edit Drums' }).click()
-  }
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
   for (const step of [1, 5, 9, 13]) {
     await expect(
       page.getByRole('button', { name: `Kick step ${step}`, exact: true }),

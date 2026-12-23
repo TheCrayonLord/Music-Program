@@ -8,16 +8,21 @@ installed to the home screen.
 
 - **Tracks** are drum kits or synths. Tap a track to edit what it plays; use the slider for
   volume, **M** to mute, **S** to solo, and ⚙ for its sound and effects.
-- **Drum tracks** have a step grid: tap a cell to turn a hit on or off.
+- **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose
+  soft, normal or loud; tapping a hit of another strength changes it.
 - **Synth tracks** have a piano roll: tap to add a note, drag it to move it, drag its right end
-  to change its length, tap it again to delete it.
+  to change its length, tap it again to delete it. Choose the length and strength of new
+  notes above the grid.
+- **Copy / Paste** above each editor carry what a track plays to another pattern, or to
+  another track of the same kind. Track settings (⚙) can duplicate a track or move it up and down.
 - **Patterns** are 1, 2 or 4 bars long. The strip along the bottom is the song: add patterns
   with **+**, reorder them with ◀ ▶.
 - **Pattern / Song** at the top chooses whether Play loops the current pattern or plays the
   song, starting from the selected block.
 - On a computer: **Space** plays and stops, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes.
 - **☰** opens your projects. Everything saves automatically on the device. **Export WAV** renders
-  the song to an audio file.
+  the song to an audio file. **Back up to file** saves the open project as a small file you
+  can keep or move to another device; **Restore from file** opens one as a new project.
 
 If you hear nothing on an older iPhone, check that the silent switch is off.
 

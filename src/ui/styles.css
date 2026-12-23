@@ -1224,3 +1224,43 @@ button.primary {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-bottom: 1px solid var(--line);
 }
+
+/* ---------- backup / restore ---------- */
+
+.projects-actions {
+  flex-wrap: wrap;
+}
+
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2, #23262f);
+  cursor: pointer;
+}
+
+.file-button:hover {
+  border-color: var(--accent);
+}
+
+.file-button.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The real file input is kept for keyboard and screen-reader use but not shown. */
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}

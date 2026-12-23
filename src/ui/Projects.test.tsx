@@ -257,3 +257,31 @@ test('a rename that cannot be saved says so', async () => {
   await user.click(await screen.findByRole('button', { name: 'Rename Other' }))
   expect(await screen.findByText(/couldn't rename/i)).toBeInTheDocument()
 })
+
+// --- backup and restore ---
+
+test('Back up downloads the open project as a file', async () => {
+  const { user } = await openProjects()
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  expect(downloads).toEqual(['Current.beatmaker.json'])
+})
+
+test('Restore opens the project in the file as a new project and keeps the existing ones', async () => {
+  const { projectToFile } = await import('../storage/backup')
+  const { createDemoProject } = await import('../model/demo')
+  const { user, store, rows } = await openProjects()
+  const original = store.getState().project.id
+  await user.upload(screen.getByLabelText('Restore from file'), projectToFile(createDemoProject()))
+  await waitFor(() => expect(store.getState().project.name).toBe('Demo beat'))
+  await waitFor(() => expect(rows()).toEqual(['Demo beat', 'Current']))
+  expect(await loadProject(original)).not.toBeNull()
+  expect(await loadProject(store.getState().project.id)).not.toBeNull()
+})
+
+test('restoring a file that is not a project says so and changes nothing', async () => {
+  const { user, store } = await openProjects()
+  const file = new File(['hello'], 'notes.json', { type: 'application/json' })
+  await user.upload(screen.getByLabelText('Restore from file'), file)
+  expect(await screen.findByText(/isn't a Beat Maker project/i)).toBeInTheDocument()
+  expect(store.getState().project.name).toBe('Current')
+})

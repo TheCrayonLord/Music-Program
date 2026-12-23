@@ -1,3 +1,4 @@
+import { MAX_BACKUP_BYTES, projectFromText, projectToFile } from '../storage/backup'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { canShareFile, downloadFile, renderWavFile, shareFile } from '../audio/exportFile'
 import { createProject, newId, renameProject } from '../model/project'
@@ -176,6 +177,36 @@ export function Projects() {
     }
   }
 
+  const backUp = async () => {
+    const file = projectToFile(store.getState().project)
+    if (canShareFile(file)) {
+      const outcome = await shareFile(file)
+      if (outcome !== 'cancelled') setStatus('Backup saved.')
+    } else {
+      downloadFile(file)
+      setStatus('Backup saved to your downloads.')
+    }
+  }
+
+  const restore = async (file: File) => {
+    const project =
+      file.size <= MAX_BACKUP_BYTES ? projectFromText(await file.text().catch(() => '')) : null
+    if (!project) {
+      setStatus(`"${file.name}" isn't a Beat Maker project file.`)
+      return
+    }
+    if (!(await leaveCurrent())) return
+    try {
+      await saveProject(project)
+    } catch {
+      setStatus("Couldn't save the restored project on this device.")
+      return
+    }
+    store.open(project)
+    await refresh()
+    setStatus(`Restored "${project.name}" as a new project.`)
+  }
+
   const shareReady = async () => {
     if (!ready) return
     const outcome = await shareFile(ready)
@@ -209,6 +240,22 @@ export function Projects() {
         <button disabled={off} onClick={() => void exclusive(createNew)}>
           New project
         </button>
+        <button disabled={off} onClick={() => void backUp()}>
+          Back up to file
+        </button>
+        <label className={off ? 'file-button disabled' : 'file-button'}>
+          Restore from file
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={off}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void exclusive(() => restore(file))
+            }}
+          />
+        </label>
       </div>
       <p className="projects-status" role="status">
         {status}

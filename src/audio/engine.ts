@@ -59,6 +59,9 @@ export function createEngine(getProject: () => Project): Engine {
   let tick = 0
   let mode: PlayMode = 'pattern'
   let patternId = ''
+  let disposed = false
+  let lastBpm = NaN
+  let synced: Project | null = null
   const listeners = new Set<(pos: StepPosition | null) => void>()
 
   const notify = (pos: StepPosition | null) => {
@@ -66,16 +69,24 @@ export function createEngine(getProject: () => Project): Engine {
   }
 
   const ensureRig = (): Rig => {
-    if (!rig) rig = buildRig(getProject())
-    else rig.sync(getProject())
+    const p = getProject()
+    if (!rig) rig = buildRig(p)
+    else if (p !== synced) rig.sync(p)
+    synced = p
     return rig
   }
 
   const onTick = (mine: number) => (time: number) => {
     if (!playing || mine !== session || !rig) return
     const p = getProject()
-    const transport = Tone.getTransport()
-    if (transport.bpm.value !== p.bpm) transport.bpm.value = p.bpm
+    if (p !== synced) {
+      rig.sync(p)
+      synced = p
+    }
+    if (p.bpm !== lastBpm) {
+      Tone.getTransport().bpm.value = p.bpm
+      lastBpm = p.bpm
+    }
     const pos = positionAt(p, mode, patternId, tick)
     const at = fireStep(p, rig, pos, time)
     tick++
@@ -84,9 +95,23 @@ export function createEngine(getProject: () => Project): Engine {
     }, at)
   }
 
+  const stop = () => {
+    const wasPlaying = playing
+    playing = false
+    session++
+    if (repeatId !== null) {
+      const transport = Tone.getTransport()
+      transport.stop()
+      transport.clear(repeatId)
+      repeatId = null
+    }
+    rig?.releaseAll()
+    if (wasPlaying) notify(null)
+  }
+
   return {
     async play(nextMode, nextPatternId) {
-      if (playing) return
+      if (playing || disposed) return
       playing = true
       const mine = ++session
       mode = nextMode
@@ -101,29 +126,20 @@ export function createEngine(getProject: () => Project): Engine {
       ensureRig()
       const transport = Tone.getTransport()
       tick = 0
-      transport.bpm.value = getProject().bpm
+      lastBpm = getProject().bpm
+      transport.bpm.value = lastBpm
       repeatId = transport.scheduleRepeat(onTick(mine), '16n', 0)
       transport.start()
     },
-    stop() {
-      const wasPlaying = playing
-      playing = false
-      session++
-      if (repeatId !== null) {
-        const transport = Tone.getTransport()
-        transport.stop()
-        transport.clear(repeatId)
-        repeatId = null
-      }
-      rig?.releaseAll()
-      if (wasPlaying) notify(null)
-    },
+    stop,
     isPlaying: () => playing,
     setPattern(id) {
       patternId = id
     },
     preview(trackId, what) {
+      if (disposed) return
       void Tone.start().then(() => {
+        if (disposed) return
         const p = getProject()
         const r = ensureRig()
         const time = Tone.now()
@@ -137,17 +153,22 @@ export function createEngine(getProject: () => Project): Engine {
             stepSec,
           )
         }
+      }, () => {
+        // Audio could not start (no user gesture yet); a preview is not worth an error.
       })
     },
     sync(p) {
-      rig?.sync(p)
+      if (!rig || p === synced) return
+      rig.sync(p)
+      synced = p
     },
     onStep(cb) {
       listeners.add(cb)
       return () => listeners.delete(cb)
     },
     dispose() {
-      this.stop()
+      stop()
+      disposed = true
       rig?.dispose()
       rig = null
       listeners.clear()

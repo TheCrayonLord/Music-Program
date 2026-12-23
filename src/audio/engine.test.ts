@@ -3,7 +3,11 @@ import { addPattern, createProject, toggleHit } from '../model/project'
 import type { Project } from '../model/types'
 
 const h = vi.hoisted(() => {
-  const state = { cb: null as null | ((time: number) => void), startGate: null as null | Promise<void> }
+  const state = {
+    cb: null as null | ((time: number) => void),
+    startGate: null as null | Promise<void>,
+    draws: null as null | (() => void)[],
+  }
   const transport = {
     bpm: { value: 120 },
     scheduleRepeat: vi.fn((cb: (time: number) => void) => {
@@ -21,7 +25,9 @@ const h = vi.hoisted(() => {
 vi.mock('tone', () => ({
   start: vi.fn(() => h.state.startGate ?? Promise.resolve()),
   getTransport: () => h.transport,
-  getDraw: () => ({ schedule: (fn: () => void) => fn() }),
+  getDraw: () => ({
+    schedule: (fn: () => void) => (h.state.draws ? h.state.draws.push(fn) : fn()),
+  }),
   now: () => 0,
 }))
 vi.mock('./instruments', () => ({ buildRig: vi.fn(() => h.rig) }))
@@ -32,6 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.state.cb = null
   h.state.startGate = null
+  h.state.draws = null
 })
 
 function fire(n: number, from = 0) {
@@ -166,4 +173,55 @@ test('the tempo follows the project', async () => {
   p = { ...p, bpm: 90 }
   fire(1)
   expect(h.transport.bpm.value).toBe(90)
+})
+
+// --- review fixes ---
+
+test('a playhead update that arrives after stop is dropped', async () => {
+  const p = kicks(0)
+  const e = createEngine(() => p)
+  const seen: unknown[] = []
+  e.onStep((pos) => seen.push(pos))
+  h.state.draws = []
+  await e.play('pattern', p.patterns[0].id)
+  fire(1)
+  e.stop()
+  h.state.draws.forEach((fn) => fn())
+  expect(seen).toEqual([null])
+})
+
+test('a project change during playback reaches the rig on the next tick', async () => {
+  let p = kicks(0)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  fire(1)
+  h.rig.sync.mockClear()
+  fire(1, 1)
+  expect(h.rig.sync).not.toHaveBeenCalled()
+  p = { ...p, bpm: 100 }
+  fire(1, 2)
+  expect(h.rig.sync).toHaveBeenCalledWith(p)
+})
+
+test('preview triggers one sound, and does nothing after dispose', async () => {
+  const p = kicks()
+  const e = createEngine(() => p)
+  e.preview(p.tracks[0].id, { voice: 'snare' })
+  await Promise.resolve()
+  expect(h.rig.trigger).toHaveBeenCalledTimes(1)
+  expect(h.rig.trigger.mock.calls[0][0]).toMatchObject({ kind: 'drum', voice: 'snare' })
+  const { dispose, preview } = e
+  dispose()
+  expect(h.rig.dispose).toHaveBeenCalled()
+  preview(p.tracks[1].id, { pitch: 60 })
+  await Promise.resolve()
+  expect(h.rig.trigger).toHaveBeenCalledTimes(1)
+})
+
+test('a play that cannot start audio leaves the engine stopped', async () => {
+  h.state.startGate = Promise.reject(new Error('blocked'))
+  const p = kicks(0)
+  const e = createEngine(() => p)
+  await expect(e.play('pattern', p.patterns[0].id)).rejects.toThrow('blocked')
+  expect(e.isPlaying()).toBe(false)
 })

@@ -1,0 +1,400 @@
+:root {
+  --bg: #121318;
+  --panel: #1b1d25;
+  --panel-2: #252833;
+  --line: #333746;
+  --text: #eceef4;
+  --dim: #9aa0b4;
+  --accent: #ff8a3d;
+  --accent-ink: #1a1206;
+  --danger: #ff5d6c;
+  --solo: #ffd166;
+  --tap: 44px;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--dim);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+  min-height: var(--tap);
+  margin: 0;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- frame ---------- */
+
+.app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'transport' 'banner' 'workspace' 'arrangement';
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.transport {
+  grid-area: transport;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.play {
+  width: 56px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.play.playing {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+
+.tempo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tempo input {
+  width: 3.2em;
+  min-height: var(--tap);
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+}
+
+.tempo-unit {
+  color: var(--dim);
+  font-size: 0.75rem;
+}
+
+.mode {
+  display: flex;
+}
+
+.mode button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.mode button:last-child {
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+}
+
+.mode button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.swing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+
+.swing input {
+  width: 90px;
+}
+
+.history {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.history button {
+  font-size: 1.2rem;
+}
+
+.project-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 40vw;
+}
+
+.project-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner {
+  grid-area: banner;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #4a1d24;
+  border-bottom: 1px solid var(--danger);
+  font-size: 0.9rem;
+}
+
+.banner span {
+  flex: 1;
+}
+
+.workspace {
+  grid-area: workspace;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pane.editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Narrow screens show one pane at a time. */
+.app[data-screen='main'] .pane.editor,
+.app[data-screen='projects'] .pane.editor,
+.app[data-screen='editor'] .pane.tracks,
+.app[data-screen='settings'] .pane.tracks,
+.app[data-screen='settings'] .pane.editor {
+  display: none;
+}
+
+@media (min-width: 800px) {
+  .workspace {
+    grid-template-columns: 360px minmax(0, 1fr);
+  }
+
+  .app[data-screen='settings'] .workspace {
+    grid-template-columns: 360px minmax(0, 1fr) 320px;
+  }
+
+  .app .pane.tracks,
+  .app[data-screen] .pane.tracks {
+    display: block;
+    border-right: 1px solid var(--line);
+  }
+
+  .app .pane.editor,
+  .app[data-screen] .pane.editor {
+    display: flex;
+  }
+
+  .pane.settings {
+    border-left: 1px solid var(--line);
+  }
+
+  .back {
+    display: none;
+  }
+}
+
+/* ---------- track list ---------- */
+
+.track-list {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: 'open mute solo gear' 'volume volume volume volume';
+  gap: 4px 6px;
+  align-items: center;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--track);
+  border-radius: 12px;
+}
+
+.track.selected {
+  border-color: var(--track);
+  background: var(--panel-2);
+}
+
+.track-open {
+  grid-area: open;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.track-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  gap: 1px;
+  height: 10px;
+}
+
+.mini i {
+  background: #2c303d;
+  border-radius: 2px;
+}
+
+.mini i.beat {
+  background: #3a3f50;
+}
+
+.mini i.on {
+  background: var(--track);
+}
+
+.track-volume {
+  grid-area: volume;
+  width: 100%;
+  min-height: 28px;
+  accent-color: var(--track);
+}
+
+.flag {
+  padding: 0;
+  font-weight: 700;
+}
+
+.flag.mute {
+  grid-area: mute;
+}
+
+.flag.solo {
+  grid-area: solo;
+}
+
+.flag.gear {
+  grid-area: gear;
+  font-weight: 400;
+}
+
+.flag.mute.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #1d0508;
+}
+
+.flag.solo.on {
+  background: var(--solo);
+  border-color: var(--solo);
+  color: #231a02;
+}
+
+.add-track-button {
+  width: 100%;
+  border-style: dashed;
+  color: var(--dim);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}

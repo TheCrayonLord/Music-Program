@@ -173,13 +173,17 @@ function buildSynth(
   out: Tone.Gain,
 ): Omit<TrackNodes, 'key' | 'out' | 'reverbSend' | 'delaySend'> {
   const filter = new Tone.Filter(params.cutoff, 'lowpass').connect(out)
-  const synth = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: params.wave },
-    envelope: { attack: params.attack, decay: 0.2, sustain: 0.6, release: params.release },
-    volume: -8,
-  }).connect(filter)
-  synth.maxPolyphony = 12
-  let applied = JSON.stringify(params)
+  let current = params
+  const make = () => {
+    const poly = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: current.wave },
+      envelope: { attack: current.attack, decay: 0.2, sustain: 0.6, release: current.release },
+      volume: -8,
+    }).connect(filter)
+    poly.maxPolyphony = 12
+    return poly
+  }
+  let synth = make()
   return {
     trigger(t, time, stepSec) {
       if (t.kind !== 'note') return
@@ -187,17 +191,30 @@ function buildSynth(
       synth.triggerAttackRelease(midiToHz(t.pitch), length, time, t.velocity)
     },
     setParams(next) {
-      const key = JSON.stringify(next)
-      if (key === applied) return
-      applied = key
+      if (
+        next.wave === current.wave &&
+        next.cutoff === current.cutoff &&
+        next.attack === current.attack &&
+        next.release === current.release
+      ) {
+        return
+      }
+      if (next.cutoff !== current.cutoff) filter.frequency.rampTo(next.cutoff, 0.03)
+      current = next
       synth.set({
         oscillator: { type: next.wave },
         envelope: { attack: next.attack, release: next.release },
       })
-      filter.frequency.rampTo(next.cutoff, 0.03)
     },
     releaseAll() {
-      synth.releaseAll()
+      // PolySynth schedules each note's release (and any not-yet-due attack) on a timer that
+      // releaseAll() does not cancel. A disposed synth ignores those timers, so replacing it is
+      // the only way to guarantee nothing sounds after Stop or cuts into the next Play.
+      const old = synth
+      synth = make()
+      old.releaseAll()
+      old.volume.rampTo(-80, 0.03) // a short fade instead of a click
+      setTimeout(() => old.dispose(), 60)
     },
     dispose() {
       synth.dispose()

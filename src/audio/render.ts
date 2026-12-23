@@ -5,12 +5,20 @@ import { fireStep, positionAt } from './engine'
 import { buildRig } from './instruments'
 
 export const RENDER_SAMPLE_RATE = 44100
-const TAIL_SECONDS = 2
+const MIN_TAIL_SECONDS = 2
+export const MAX_EXPORT_SECONDS = 600
 
-/** Renders the whole arrangement once, plus a short tail for reverb and delay to ring out. */
+/** Renders the whole arrangement once, plus a tail for reverb and delay to ring out. */
 export async function renderSong(p: Project): Promise<AudioBuffer> {
   const steps = songLengthSteps(p)
-  const duration = steps * stepSeconds(p.bpm) + TAIL_SECONDS
+  const stepSec = stepSeconds(p.bpm)
+  const songSeconds = steps * stepSec
+  if (songSeconds > MAX_EXPORT_SECONDS) {
+    // An uncompressed render of a very long song would not fit in a phone's memory.
+    throw new Error('This song is longer than 10 minutes, which is too long to export.')
+  }
+  // The echo repeats every three steps; leave room for four repeats to fade.
+  const duration = songSeconds + Math.max(MIN_TAIL_SECONDS, stepSec * 3 * 4)
   const rendered = await Tone.Offline(
     ({ transport }) => {
       const rig = buildRig(p)

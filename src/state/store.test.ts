@@ -85,15 +85,15 @@ test('autosave fires once, 500 ms after a burst of edits', () => {
   expect(save.mock.calls[0][0].bpm).toBe(92)
 })
 
-test('undo is saved too, and edits stamp updatedAt', () => {
+test('undo is saved too, and edits stamp updatedAt', async () => {
   const save = vi.fn(async (_p: Project) => {})
   vi.setSystemTime(5000)
   const s = createStore({ ...createProject(), updatedAt: 1 }, save)
   s.edit((p) => setBpm(p, 90))
   expect(s.getState().project.updatedAt).toBe(5000)
-  vi.advanceTimersByTime(500)
+  await vi.advanceTimersByTimeAsync(500)
   s.undo()
-  vi.advanceTimersByTime(500)
+  await vi.advanceTimersByTimeAsync(500)
   expect(save).toHaveBeenCalledTimes(2)
   expect(save.mock.calls[1][0].bpm).toBe(120)
 })
@@ -150,4 +150,88 @@ test('open replaces the project, clears history and resets selection', () => {
   expect(s.getState().ui.trackId).toBe(next.tracks[0].id)
   vi.advanceTimersByTime(1000)
   expect(save).not.toHaveBeenCalled() // the pending save of the old project was dropped: callers flush first
+})
+
+test('edits sharing a merge key collapse into one undo step', () => {
+  const s = createStore(createProject())
+  s.edit((p) => setBpm(p, 90), 'bpm')
+  s.edit((p) => setBpm(p, 91), 'bpm')
+  s.edit((p) => setBpm(p, 92), 'bpm')
+  s.undo()
+  expect(s.getState().project.bpm).toBe(120)
+  expect(s.getState().canUndo).toBe(false)
+})
+
+test('a different key, an unkeyed edit or an undo ends the merge', () => {
+  const s = createStore(createProject())
+  s.edit((p) => setBpm(p, 90), 'a')
+  s.edit((p) => setBpm(p, 91), 'b')
+  s.edit((p) => setBpm(p, 92))
+  s.edit((p) => setBpm(p, 93), 'b')
+  s.undo()
+  expect(s.getState().project.bpm).toBe(92)
+  s.edit((p) => setBpm(p, 99), 'b')
+  s.undo()
+  expect(s.getState().project.bpm).toBe(92)
+})
+
+// --- review fixes ---
+
+function deferred() {
+  let resolve!: () => void
+  let reject!: (e: Error) => void
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+test('flush waits for a save that is already running, and saves run one at a time', async () => {
+  const gates = [deferred(), deferred()]
+  let running = 0
+  let maxRunning = 0
+  const saved: number[] = []
+  const save = vi.fn(async (p: Project) => {
+    running++
+    maxRunning = Math.max(maxRunning, running)
+    await gates[saved.length].promise
+    saved.push(p.bpm)
+    running--
+  })
+  const s = createStore(createProject(), save)
+  s.edit((p) => setBpm(p, 90))
+  vi.advanceTimersByTime(500) // autosave of 90 starts and hangs
+  s.edit((p) => setBpm(p, 91))
+  let done = false
+  const flushing = s.flush().then((ok) => {
+    done = true
+    return ok
+  })
+  await Promise.resolve()
+  expect(done).toBe(false)
+  expect(save).toHaveBeenCalledTimes(1)
+  gates[0].resolve()
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(done).toBe(false)
+  gates[1].resolve()
+  expect(await flushing).toBe(true)
+  expect(saved).toEqual([90, 91])
+  expect(maxRunning).toBe(1)
+})
+
+test('flush reports failure, and a failed save is retried on its own', async () => {
+  let fail = true
+  const save = vi.fn(async (_p: Project) => {
+    if (fail) throw new Error('nope')
+  })
+  const s = createStore(createProject(), save)
+  s.edit((p) => setBpm(p, 90))
+  expect(await s.flush()).toBe(false)
+  expect(s.getState().saveError).toBe('nope')
+  fail = false
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(s.getState().saveError).toBeNull()
+  expect(await s.flush()).toBe(true)
 })

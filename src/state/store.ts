@@ -20,20 +20,27 @@ export interface StoreState {
 export interface Store {
   getState(): StoreState
   subscribe(cb: () => void): () => void
-  /** Applies a model edit as one undo step. Does nothing if fn returns the same project. */
-  edit(fn: (p: Project) => Project): void
+  /**
+   * Applies a model edit as one undo step. Does nothing if fn returns the same project.
+   * Back-to-back edits with the same mergeKey (a slider being dragged) share one undo step.
+   */
+  edit(fn: (p: Project) => Project, mergeKey?: string): void
   undo(): void
   redo(): void
   setUi(patch: Partial<UiState>): void
   /** Switches to another project and clears history. Flush first to keep pending work. */
   open(p: Project): void
-  /** Saves now if anything is unsaved. Never rejects; failures land in saveError. */
-  flush(): Promise<void>
+  /**
+   * Saves now if anything is unsaved and waits for any save already running. Never rejects:
+   * resolves false when the work could not be saved (the reason lands in saveError).
+   */
+  flush(): Promise<boolean>
   dismissSaveError(): void
 }
 
 const HISTORY_LIMIT = 100
 const AUTOSAVE_MS = 500
+const RETRY_MS = 5000
 
 export function createStore(initial: Project, save?: (p: Project) => Promise<void>): Store {
   let project = initial
@@ -48,6 +55,7 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
   let saveError: string | null = null
   let dirty = false
   let timer: ReturnType<typeof setTimeout> | null = null
+  let lastMergeKey: string | null = null
   let state: StoreState
   const listeners = new Set<() => void>()
 
@@ -78,22 +86,47 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
     timer = null
   }
 
-  const flush = async (): Promise<void> => {
-    cancelTimer()
-    if (!dirty || !save) return
+  let inFlight: Promise<void> | null = null
+
+  const saveOnce = async (): Promise<void> => {
     dirty = false
     const saving = project
     try {
-      await save(saving)
+      await save!(saving)
       if (saveError !== null) {
         saveError = null
         emit()
       }
     } catch (err) {
       // Still unsaved, unless another project was opened in the meantime.
-      if (project.id === saving.id) dirty = true
+      if (project.id === saving.id) {
+        dirty = true
+        if (timer === null) timer = setTimeout(() => void flush(), RETRY_MS)
+      }
       saveError = err instanceof Error && err.message ? err.message : 'Unknown error'
       emit()
+      throw err
+    }
+  }
+
+  /** Saves until nothing is unsaved. Saves never overlap: each waits for the one before. */
+  const flush = async (): Promise<boolean> => {
+    if (!save) return true
+    cancelTimer()
+    for (;;) {
+      if (inFlight) {
+        try {
+          await inFlight
+        } catch {
+          return false
+        }
+        continue
+      }
+      if (!dirty) return true
+      cancelTimer()
+      inFlight = saveOnce().finally(() => {
+        inFlight = null
+      })
     }
   }
 
@@ -112,16 +145,19 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
       listeners.add(cb)
       return () => listeners.delete(cb)
     },
-    edit(fn) {
+    edit(fn, mergeKey) {
       const next = fn(project)
       if (next === project) return
-      past = [...past, project].slice(-HISTORY_LIMIT)
+      const merging = mergeKey !== undefined && mergeKey === lastMergeKey && past.length > 0
+      if (!merging) past = [...past, project].slice(-HISTORY_LIMIT)
+      lastMergeKey = mergeKey ?? null
       future = []
       changed({ ...next, updatedAt: Date.now() })
     },
     undo() {
       const previous = past.at(-1)
       if (!previous) return
+      lastMergeKey = null
       past = past.slice(0, -1)
       future = [project, ...future]
       changed({ ...previous, updatedAt: Date.now() })
@@ -129,6 +165,7 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
     redo() {
       const next = future[0]
       if (!next) return
+      lastMergeKey = null
       future = future.slice(1)
       past = [...past, project].slice(-HISTORY_LIMIT)
       changed({ ...next, updatedAt: Date.now() })
@@ -143,6 +180,7 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
     open(p) {
       cancelTimer()
       dirty = false
+      lastMergeKey = null
       project = p
       past = []
       future = []

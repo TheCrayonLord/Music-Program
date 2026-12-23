@@ -102,7 +102,11 @@ export function Projects() {
       store.edit((p) => renameProject(p, name))
     } else {
       const project = await loadProject(row.id)
-      if (project) await saveProject(renameProject(project, name)).catch(() => {})
+      if (project) {
+        await saveProject(renameProject(project, name)).catch(() =>
+          setStatus(`Couldn't rename "${row.name}" — this device refused to save it.`),
+        )
+      }
     }
     await refresh()
   }

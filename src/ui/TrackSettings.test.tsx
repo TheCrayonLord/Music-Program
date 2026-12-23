@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SYNTH_PRESETS } from '../audio/presets'
 import { renderApp } from './test-utils'
@@ -84,4 +84,28 @@ test('delete is absent with one track, and Done closes the panel', async () => {
   expect(screen.queryByRole('button', { name: 'Delete track' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Done' }))
   expect(store.getState().ui.screen).toBe('main')
+})
+
+// --- known-bug fixes ---
+
+test('a typed name is kept when the settings close without the field losing focus first', async () => {
+  const { user, store, id } = await openSettings('Bass')
+  const field = screen.getByRole('textbox', { name: 'Track name' })
+  await user.clear(field)
+  await user.type(field, 'Sub')
+  act(() => store.setUi({ screen: 'main' }))
+  expect(store.getState().project.tracks.find((t) => t.id === id)!.name).toBe('Sub')
+})
+
+test('arrow keys move through the sound choices', async () => {
+  const { user, track } = await openSettings('Bass')
+  screen.getByRole('radio', { name: 'Bass' }).focus()
+  await user.keyboard('{ArrowRight}')
+  expect(track().preset).toBe('lead')
+  expect(screen.getByRole('radio', { name: 'Lead' })).toHaveFocus()
+  await user.keyboard('{ArrowLeft}{ArrowLeft}')
+  expect(track().preset).toBe('pluck')
+  // Only the chosen one is a tab stop.
+  expect(screen.getByRole('radio', { name: 'Pluck' })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: 'Bass' })).toHaveAttribute('tabindex', '-1')
 })

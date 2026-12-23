@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef } from 'react'
 import { clearPatternTrack, setPatternLength, toggleHit } from '../model/project'
 import { DRUM_VOICES, PATTERN_LENGTHS } from '../model/types'
 import type { DrumVoice } from '../model/types'
+import { RadioGroup } from './RadioGroup'
 import { useStore, useStoreApi } from '../state/store'
 import { VOICE_LABELS } from './labels'
 import { usePlayback, useStepPosition } from './playback'
@@ -9,20 +10,16 @@ import { usePlayback, useStepPosition } from './playback'
 export function PatternLengthPicker({ patternId, length }: { patternId: string; length: number }) {
   const store = useStoreApi()
   return (
-    <div className="length" role="radiogroup" aria-label="Pattern length">
-      {PATTERN_LENGTHS.map((n) => (
-        <button
-          key={n}
-          role="radio"
-          aria-checked={length === n}
-          aria-label={`${n} steps`}
-          className={length === n ? 'on' : ''}
-          onClick={() => store.edit((p) => setPatternLength(p, patternId, n))}
-        >
-          {n}
-        </button>
-      ))}
-    </div>
+    <RadioGroup
+      className="length"
+      label="Pattern length"
+      options={PATTERN_LENGTHS}
+      value={length as (typeof PATTERN_LENGTHS)[number]}
+      optionLabel={(n) => `${n} steps`}
+      onChange={(n) => store.edit((p) => setPatternLength(p, patternId, n))}
+    >
+      {(n) => n}
+    </RadioGroup>
   )
 }
 

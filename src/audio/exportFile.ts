@@ -26,7 +26,7 @@ export async function renderWavFile(p: Project): Promise<File> {
     buffer.getChannelData(c),
   )
   const bytes = encodeWav(channels, buffer.sampleRate)
-  return new File([bytes.buffer as ArrayBuffer], wavFileName(p.name), { type: 'audio/wav' })
+  return new File([bytes as Uint8Array<ArrayBuffer>], wavFileName(p.name), { type: 'audio/wav' })
 }
 
 /** True on phones and tablets whose browser can pass this file to the system share sheet. */

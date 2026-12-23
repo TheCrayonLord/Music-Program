@@ -244,3 +244,16 @@ test('the copy of a project with a very long name still has a capped name', asyn
   await waitFor(() => expect(rows()).toHaveLength(2))
   expect(rows().every((name) => (name ?? '').length <= 60)).toBe(true)
 })
+
+test('a rename that cannot be saved says so', async () => {
+  vi.spyOn(window, 'prompt').mockReturnValue('Renamed')
+  const other = { ...createProject('Other'), updatedAt: 5 }
+  const { user } = await openProjects(createProject('Current'), [other])
+  const real = IDBObjectStore.prototype.put
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...a) {
+    if ((a[0] as Project).id === other.id) throw new DOMException('full', 'QuotaExceededError')
+    return real.apply(this, a as [unknown])
+  })
+  await user.click(await screen.findByRole('button', { name: 'Rename Other' }))
+  expect(await screen.findByText(/couldn't rename/i)).toBeInTheDocument()
+})

@@ -3,6 +3,9 @@ import { setBpm, setSwing } from '../model/project'
 import { BPM_MAX, BPM_MIN, SWING_MAX } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { usePlayback } from './playback'
+import { RadioGroup } from './RadioGroup'
+
+const MODES = ['pattern', 'song'] as const
 
 function TempoField() {
   const store = useStoreApi()
@@ -66,19 +69,15 @@ export function Transport() {
         {playing ? '■' : '▶'}
       </button>
       <TempoField />
-      <div className="mode" role="radiogroup" aria-label="What to play">
-        {(['pattern', 'song'] as const).map((m) => (
-          <button
-            key={m}
-            role="radio"
-            aria-checked={mode === m}
-            className={mode === m ? 'on' : ''}
-            onClick={() => store.setUi({ mode: m })}
-          >
-            {m === 'pattern' ? 'Pattern' : 'Song'}
-          </button>
-        ))}
-      </div>
+      <RadioGroup
+        className="mode"
+        label="What to play"
+        options={MODES}
+        value={mode}
+        onChange={(m) => store.setUi({ mode: m })}
+      >
+        {(m) => (m === 'pattern' ? 'Pattern' : 'Song')}
+      </RadioGroup>
       <label className="swing">
         <span>Swing</span>
         <input

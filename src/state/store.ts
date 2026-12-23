@@ -36,6 +36,11 @@ export interface Store {
    */
   flush(): Promise<boolean>
   dismissSaveError(): void
+  /**
+   * Tells the store a finger or mouse button is down (or up again). Edits with the same merge
+   * key made during one press are one undo step, however long the press pauses.
+   */
+  holdGesture(held: boolean): void
 }
 
 const HISTORY_LIMIT = 100
@@ -65,6 +70,11 @@ export function createStore(
   /** updatedAt of the version of the open project that storage is believed to hold. */
   let storedStamp = initial.updatedAt
   let lastEditAt = 0
+  let gesture = 0
+  let held = false
+  let lastEditGesture = -1
+  /** The person closed the warning; do not show it again until a save has worked. */
+  let errorDismissed = false
   let state: StoreState
   const listeners = new Set<() => void>()
 
@@ -103,6 +113,7 @@ export function createStore(
     try {
       await save!(saving, storedStamp)
       if (project.id === saving.id) storedStamp = saving.updatedAt
+      errorDismissed = false
       if (saveError !== null) {
         saveError = null
         emit()
@@ -113,8 +124,10 @@ export function createStore(
         dirty = true
         if (timer === null) timer = setTimeout(() => void flush(), RETRY_MS)
       }
-      saveError = err instanceof Error && err.message ? err.message : 'Unknown error'
-      emit()
+      if (!errorDismissed) {
+        saveError = err instanceof Error && err.message ? err.message : 'Unknown error'
+        emit()
+      }
       throw err
     }
   }
@@ -163,8 +176,9 @@ export function createStore(
         mergeKey !== undefined &&
         mergeKey === lastMergeKey &&
         past.length > 0 &&
-        now - lastEditAt <= MERGE_WINDOW_MS
+        (now - lastEditAt <= MERGE_WINDOW_MS || (held && lastEditGesture === gesture))
       lastEditAt = now
+      lastEditGesture = gesture
       if (!merging) past = [...past, project].slice(-HISTORY_LIMIT)
       lastMergeKey = mergeKey ?? null
       future = []
@@ -207,8 +221,13 @@ export function createStore(
     flush,
     dismissSaveError() {
       if (saveError === null) return
+      errorDismissed = true
       saveError = null
       emit()
+    },
+    holdGesture(next) {
+      if (next && !held) gesture++
+      held = next
     },
   }
 }

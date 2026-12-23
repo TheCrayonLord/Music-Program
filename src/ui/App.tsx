@@ -91,6 +91,20 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
   }, [engine, store])
 
   // Keep the sound in step with the project and the selection.
+  // One press of a finger or mouse button is one undo step for sliders and drags.
+  useEffect(() => {
+    const down = () => store.holdGesture(true)
+    const up = () => store.holdGesture(false)
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('pointerup', up, true)
+    document.addEventListener('pointercancel', up, true)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('pointerup', up, true)
+      document.removeEventListener('pointercancel', up, true)
+    }
+  }, [store])
+
   useEffect(() => {
     let last = store.getState()
     engine.sync(last.project)

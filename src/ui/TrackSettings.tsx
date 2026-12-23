@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SYNTH_PRESETS } from '../audio/presets'
 import { removeTrack, updateTrack } from '../model/project'
 import {
@@ -15,6 +15,7 @@ import type { DrumKit, SynthParams, SynthPreset, Track, Wave } from '../model/ty
 import { useStore, useStoreApi } from '../state/store'
 import { Knob } from './Knob'
 import { PRESET_LABELS } from './labels'
+import { RadioGroup } from './RadioGroup'
 
 const WAVES: { value: Wave; label: string }[] = [
   { value: 'sine', label: 'Sine (soft)' },
@@ -35,6 +36,17 @@ function NameField({ track }: { track: Track }) {
     store.edit((p) => updateTrack(p, track.id, { name: text.trim() }))
     setText(store.getState().project.tracks.find((t) => t.id === track.id)?.name ?? '')
   }
+  // Closing the settings removes the field without it ever losing focus, so keep what was
+  // typed then too. (If the track itself was deleted, the edit is a no-op.)
+  const latest = useRef({ id: track.id, text })
+  latest.current = { id: track.id, text }
+  useEffect(
+    () => () => {
+      const { id, text: typed } = latest.current
+      store.edit((p) => updateTrack(p, id, { name: typed.trim() }))
+    },
+    [store],
+  )
   return (
     <input
       className="name-field"
@@ -90,19 +102,15 @@ export function TrackSettings() {
       </div>
 
       <h3 id="sound-heading">{track.kind === 'drums' ? 'Kit' : 'Sound'}</h3>
-      <div className="preset-grid" role="radiogroup" aria-labelledby="sound-heading">
-        {presets.map((preset) => (
-          <button
-            key={preset}
-            role="radio"
-            aria-checked={track.preset === preset}
-            className={track.preset === preset ? 'on' : ''}
-            onClick={() => choosePreset(preset)}
-          >
-            {PRESET_LABELS[preset]}
-          </button>
-        ))}
-      </div>
+      <RadioGroup
+        className="preset-grid"
+        labelledBy="sound-heading"
+        options={presets}
+        value={track.preset}
+        onChange={choosePreset}
+      >
+        {(preset) => PRESET_LABELS[preset]}
+      </RadioGroup>
 
       {track.params && (
         <>
@@ -123,6 +131,7 @@ export function TrackSettings() {
           <Knob
             label="Cutoff"
             log
+            step={0.01}
             min={CUTOFF_MIN}
             max={CUTOFF_MAX}
             value={track.params.cutoff}

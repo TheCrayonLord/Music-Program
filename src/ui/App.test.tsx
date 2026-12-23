@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { renderApp } from './test-utils'
 
 test('Play calls engine.play with the mode and selected pattern; Stop calls stop', async () => {
@@ -155,4 +155,29 @@ test('a project changed in another tab shows a reload banner instead of overwrit
   const alert = screen.getByRole('alert')
   expect(alert).toHaveTextContent('changed in another tab or window')
   expect(within(alert).getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+})
+
+test('arrow keys switch between Pattern and Song', async () => {
+  const { user, store } = renderApp()
+  screen.getByRole('radio', { name: 'Pattern' }).focus()
+  await user.keyboard('{ArrowRight}')
+  expect(store.getState().ui.mode).toBe('song')
+  expect(screen.getByRole('radio', { name: 'Song' })).toHaveFocus()
+})
+
+test('a slider held still for a while and then moved again is one undo step', async () => {
+  const { store } = renderApp()
+  const swing = screen.getByRole('slider', { name: 'Swing' })
+  vi.useFakeTimers()
+  try {
+    fireEvent.pointerDown(swing)
+    fireEvent.change(swing, { target: { value: '0.2' } })
+    vi.advanceTimersByTime(3000)
+    fireEvent.change(swing, { target: { value: '0.4' } })
+    fireEvent.pointerUp(swing)
+  } finally {
+    vi.useRealTimers()
+  }
+  act(() => store.undo())
+  expect(store.getState().project.swing).toBe(0)
 })

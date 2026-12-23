@@ -22,7 +22,7 @@ export function Knob({ label, value, min, max, step, log, format, onChange }: Kn
         aria-label={label}
         min={log ? 0 : min}
         max={log ? 1 : max}
-        step={log ? 0.001 : (step ?? (max - min) / 100)}
+        step={step ?? (log ? 0.001 : (max - min) / 100)}
         value={toPos(value)}
         onChange={(e) => onChange(fromPos(Number(e.target.value)))}
       />

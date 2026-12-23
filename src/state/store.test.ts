@@ -275,3 +275,50 @@ test('a failed save does not move the expected version', async () => {
   await s.flush()
   expect(save.mock.calls.map((c) => c[1])).toEqual([5, 5])
 })
+
+// --- known-bug fixes ---
+
+test('edits made during one held gesture are a single undo step however long it pauses', () => {
+  const s = createStore(createProject())
+  s.holdGesture(true)
+  s.edit((p) => setBpm(p, 90), 'bpm')
+  vi.advanceTimersByTime(5000)
+  s.edit((p) => setBpm(p, 95), 'bpm')
+  s.holdGesture(false)
+  s.undo()
+  expect(s.getState().project.bpm).toBe(120)
+})
+
+test('a new gesture on the same control is a new undo step', () => {
+  const s = createStore(createProject())
+  s.holdGesture(true)
+  s.edit((p) => setBpm(p, 90), 'bpm')
+  s.holdGesture(false)
+  vi.advanceTimersByTime(2000)
+  s.holdGesture(true)
+  s.edit((p) => setBpm(p, 95), 'bpm')
+  s.holdGesture(false)
+  s.undo()
+  expect(s.getState().project.bpm).toBe(90)
+})
+
+test('a dismissed save warning stays dismissed while retries keep failing, and returns after a success then a new failure', async () => {
+  let fail = true
+  const save = vi.fn(async (_p: Project) => {
+    if (fail) throw new Error('nope')
+  })
+  const s = createStore(createProject(), save)
+  s.edit((p) => setBpm(p, 90))
+  await s.flush()
+  expect(s.getState().saveError).toBe('nope')
+  s.dismissSaveError()
+  await vi.advanceTimersByTimeAsync(6000) // automatic retry fails again
+  expect(save.mock.calls.length).toBeGreaterThan(1)
+  expect(s.getState().saveError).toBeNull()
+  fail = false
+  await s.flush()
+  fail = true
+  s.edit((p) => setBpm(p, 91))
+  await s.flush()
+  expect(s.getState().saveError).toBe('nope')
+})

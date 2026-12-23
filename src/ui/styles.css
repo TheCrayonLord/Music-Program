@@ -398,3 +398,127 @@ ul {
   gap: 6px;
   margin-top: 6px;
 }
+
+/* ---------- editors (shared) ---------- */
+
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.length {
+  display: flex;
+}
+
+.length button {
+  border-radius: 0;
+  border-left-width: 0;
+}
+
+.length button:first-child {
+  border-radius: 10px 0 0 10px;
+  border-left-width: 1px;
+}
+
+.length button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.length button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.editor-tools > button:last-child {
+  margin-left: auto;
+}
+
+/* ---------- drum editor ---------- */
+
+.drum-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.drum-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+.drum-grid {
+  --cell-min: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 8px 8px 0;
+  min-width: max-content;
+  width: 100%;
+}
+
+.drum-grid[data-steps='32'],
+.drum-grid[data-steps='64'] {
+  --cell-min: 32px;
+}
+
+.drum-row {
+  display: grid;
+  grid-template-columns: 78px repeat(var(--steps), minmax(var(--cell-min), 1fr));
+  gap: 3px;
+}
+
+.voice {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+  background: var(--panel);
+  font-size: 0.8rem;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border-radius: 6px;
+  background: #23262f;
+  border-color: #2c303c;
+}
+
+.cell.alt {
+  background: #2b2f3b;
+}
+
+.cell.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cell.playhead {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+@media (max-width: 799px) {
+  .drum-row {
+    grid-template-columns: 62px repeat(var(--steps), minmax(var(--cell-min), 1fr));
+    gap: 2px;
+  }
+
+  .cell {
+    min-height: 48px;
+  }
+}

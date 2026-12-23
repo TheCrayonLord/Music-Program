@@ -1,0 +1,79 @@
+import { act, fireEvent, screen } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { renderApp } from './test-utils'
+
+const cell = (voice: string, step: number) =>
+  screen.getByRole('button', { name: `${voice} step ${step + 1}` })
+
+function hits(store: ReturnType<typeof renderApp>['store'], voice: 'kick' | 'snare') {
+  const { project } = store.getState()
+  return project.patterns[0].drumHits[project.tracks[0].id]?.[voice] ?? []
+}
+
+test('renders 8 rows × 16 cells; tapping row kick col 4 turns it on and calls preview', async () => {
+  const { user, store, engine } = renderApp()
+  expect(screen.getAllByRole('button', { name: /step \d+$/ })).toHaveLength(8 * 16)
+  await user.click(cell('Kick', 4))
+  expect(hits(store, 'kick')[4]).toBe(true)
+  expect(cell('Kick', 4)).toHaveAttribute('aria-pressed', 'true')
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'kick' })
+})
+
+test('tapping an on cell turns it off without preview', async () => {
+  const { user, store, engine } = renderApp()
+  await user.click(cell('Kick', 4))
+  engine.preview.mockClear()
+  await user.click(cell('Kick', 4))
+  expect(hits(store, 'kick')[4]).toBe(false)
+  expect(engine.preview).not.toHaveBeenCalled()
+})
+
+test('choosing 32 shows 32 columns', async () => {
+  const { user, store } = renderApp()
+  await user.click(screen.getByRole('radio', { name: '32 steps' }))
+  expect(store.getState().project.patterns[0].lengthSteps).toBe(32)
+  expect(screen.getAllByRole('button', { name: /^Kick step/ })).toHaveLength(32)
+})
+
+test('the cell in the column reported by onStep has the playhead class', async () => {
+  const { store, emitStep } = renderApp()
+  const patternId = store.getState().project.patterns[0].id
+  act(() => emitStep({ index: 0, patternId, step: 3 }))
+  expect(cell('Kick', 3)).toHaveClass('playhead')
+  expect(cell('Rim', 3)).toHaveClass('playhead')
+  expect(cell('Kick', 2)).not.toHaveClass('playhead')
+  act(() => emitStep({ index: 0, patternId: 'another-pattern', step: 5 }))
+  expect(cell('Kick', 5)).not.toHaveClass('playhead')
+  act(() => emitStep(null))
+  expect(cell('Kick', 3)).not.toHaveClass('playhead')
+})
+
+test('tapping a voice label previews that voice', async () => {
+  const { user, engine, store } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Preview Snare' }))
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'snare' })
+})
+
+test('dragging across cells paints them all, as one undo step', async () => {
+  const { store } = renderApp()
+  fireEvent.pointerDown(cell('Snare', 0), { pointerId: 1, isPrimary: true, button: 0 })
+  fireEvent.pointerEnter(cell('Snare', 1), { pointerId: 1, buttons: 1 })
+  fireEvent.pointerEnter(cell('Snare', 2), { pointerId: 1, buttons: 1 })
+  fireEvent.pointerUp(window, { pointerId: 1 })
+  expect(hits(store, 'snare').slice(0, 4)).toEqual([true, true, true, false])
+  act(() => store.undo())
+  expect(hits(store, 'snare').some(Boolean)).toBe(false)
+  expect(store.getState().canUndo).toBe(false)
+  // After release, moving over cells paints nothing.
+  fireEvent.pointerEnter(cell('Snare', 3), { pointerId: 1, buttons: 0 })
+  expect(hits(store, 'snare')[3]).not.toBe(true)
+})
+
+test('Clear empties this track in this pattern', async () => {
+  const { user, store } = renderApp()
+  await user.click(cell('Kick', 0))
+  await user.click(cell('Snare', 4))
+  await user.click(screen.getByRole('button', { name: 'Clear' }))
+  expect(hits(store, 'kick').some(Boolean)).toBe(false)
+  expect(hits(store, 'snare').some(Boolean)).toBe(false)
+})

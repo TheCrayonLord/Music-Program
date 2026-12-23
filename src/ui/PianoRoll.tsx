@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { addNote, clearPatternTrack, removeNote, updateNote } from '../model/project'
-import { DEFAULT_VELOCITY } from '../model/types'
+import { STRENGTH_VELOCITY, strengthOf } from '../model/types'
 import type { Note } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
+import { RadioGroup } from './RadioGroup'
+import { StrengthPicker } from './StrengthPicker'
 import { PatternLengthPicker } from './DrumEditor'
 import {
   PITCH_MAX,
@@ -40,6 +42,25 @@ function Playhead({ patternId }: { patternId: string }) {
 const PITCHES = Array.from({ length: PITCH_MAX - PITCH_MIN + 1 }, (_, i) => PITCH_MAX - i)
 const EMPTY: Note[] = []
 
+const NOTE_LENGTHS: readonly number[] = [1, 2, 4, 8, 16]
+const NOTE_LENGTH_NAMES: Record<number, string> = {
+  1: 'Sixteenth note',
+  2: 'Eighth note',
+  4: 'Quarter note',
+  8: 'Half note',
+  16: 'Whole bar',
+}
+const NOTE_LENGTH_SIGNS: Record<number, string> = { 1: '1/16', 2: '1/8', 4: '1/4', 8: '1/2', 16: '1' }
+
+function noteClass(note: Note, dragging: boolean): string {
+  const classes = ['note']
+  if (dragging) classes.push('dragging')
+  const strength = strengthOf(note.velocity)
+  if (strength === 1) classes.push('soft')
+  if (strength === 3) classes.push('loud')
+  return classes.join(' ')
+}
+
 export function PianoRoll() {
   const store = useStoreApi()
   const { engine } = usePlayback()
@@ -51,6 +72,7 @@ export function PianoRoll() {
     (s) => s.project.patterns.find((p) => p.id === s.ui.patternId) ?? s.project.patterns[0],
   )
   const steps = pattern.lengthSteps
+  const noteLength = useStore((s) => s.ui.noteLength)
   const notes = (pattern.notes[trackId] ?? EMPTY).filter((n) => n.step < steps)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -128,7 +150,15 @@ export function PianoRoll() {
     if (g.target) {
       const { note } = g.target
       if (!g.moved) {
-        store.edit((p) => removeNote(p, pattern.id, trackId, note.id))
+        // A tap gives the note the chosen strength; a note that already has it is removed.
+        const chosen = store.getState().ui.strength
+        if (strengthOf(note.velocity) === chosen) {
+          store.edit((p) => removeNote(p, pattern.id, trackId, note.id))
+        } else {
+          const velocity = STRENGTH_VELOCITY[chosen]
+          store.edit((p) => updateNote(p, pattern.id, trackId, note.id, { velocity }))
+          engine.preview(trackId, { pitch: note.pitch, velocity })
+        }
         return
       }
       const next = dragged(g, x, y)
@@ -139,16 +169,21 @@ export function PianoRoll() {
           lengthSteps: next.lengthSteps,
         }),
       )
-      if (next.pitch !== note.pitch) engine.preview(trackId, { pitch: next.pitch })
+      if (next.pitch !== note.pitch) {
+        engine.preview(trackId, { pitch: next.pitch, velocity: note.velocity })
+      }
+      // The length you just set by hand is the one you most likely want next.
+      if (g.target.edge) store.setUi({ noteLength: next.lengthSteps })
       return
     }
     if (g.moved) return // a drag across empty grid is a scroll, not an add
     const cell = cellAt(g.startX, g.startY)
     if (cell.step >= steps) return
-    store.edit((p) =>
-      addNote(p, pattern.id, trackId, { ...cell, lengthSteps: 1, velocity: DEFAULT_VELOCITY }),
-    )
-    engine.preview(trackId, { pitch: cell.pitch })
+    const { strength, noteLength } = store.getState().ui
+    const velocity = STRENGTH_VELOCITY[strength]
+    const lengthSteps = Math.max(1, Math.min(noteLength, steps - cell.step))
+    store.edit((p) => addNote(p, pattern.id, trackId, { ...cell, lengthSteps, velocity }))
+    engine.preview(trackId, { pitch: cell.pitch, velocity })
   }
 
   const onPointerCancel = (e: React.PointerEvent) => {
@@ -161,6 +196,17 @@ export function PianoRoll() {
     <div className="piano-roll">
       <div className="editor-tools">
         <PatternLengthPicker patternId={pattern.id} length={steps} />
+        <StrengthPicker />
+        <RadioGroup
+          className="note-length"
+          label="Length of new notes"
+          options={NOTE_LENGTHS}
+          value={noteLength}
+          optionLabel={(n) => NOTE_LENGTH_NAMES[n] ?? `${n} steps`}
+          onChange={(n) => store.setUi({ noteLength: n })}
+        >
+          {(n) => NOTE_LENGTH_SIGNS[n]}
+        </RadioGroup>
         <button onClick={() => store.edit((p) => clearPatternTrack(p, pattern.id, trackId))}>
           Clear
         </button>
@@ -210,7 +256,7 @@ export function PianoRoll() {
               return (
                 <div
                   key={note.id}
-                  className={ghost?.id === note.id ? 'note dragging' : 'note'}
+                  className={noteClass(shown, ghost?.id === note.id)}
                   role="img"
                   aria-label={`${pitchName(shown.pitch)} at step ${shown.step + 1}`}
                   style={{

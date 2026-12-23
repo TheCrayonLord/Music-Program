@@ -32,6 +32,12 @@ export const DEFAULT_VELOCITY = 0.8
 export type Strength = 1 | 2 | 3
 export const STRENGTHS = [1, 2, 3] as const
 export const STRENGTH_VELOCITY: Record<Strength, number> = { 1: 0.45, 2: DEFAULT_VELOCITY, 3: 1 }
+
+/** The strength a stored velocity counts as. */
+export function strengthOf(velocity: number): Strength {
+  if (velocity < 0.6) return 1
+  return velocity > 0.9 ? 3 : 2
+}
 export const CUTOFF_MIN = 100
 export const CUTOFF_MAX = 10000
 export const ATTACK_MIN = 0.001

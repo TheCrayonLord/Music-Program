@@ -9,6 +9,8 @@ export interface UiState {
   slot: number
   /** Strength given to new drum hits and notes. */
   strength: Strength
+  /** Length in steps given to new notes in the piano roll. */
+  noteLength: number
   mode: PlayMode
   screen: 'main' | 'editor' | 'settings' | 'projects'
 }
@@ -62,6 +64,7 @@ export function createStore(
   let ui: UiState = {
     slot: 0,
     strength: 2,
+    noteLength: 1,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,
     mode: 'pattern',

@@ -29,7 +29,8 @@ export function RadioGroup<T extends string | number>({
   const root = useRef<HTMLDivElement>(null)
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const at = options.indexOf(value)
+    // With nothing chosen, the arrows start from the first option.
+    const at = Math.max(0, options.indexOf(value))
     let to: number
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (at + 1) % options.length
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
@@ -51,13 +52,13 @@ export function RadioGroup<T extends string | number>({
       aria-labelledby={labelledBy}
       onKeyDown={onKeyDown}
     >
-      {options.map((option) => (
+      {options.map((option, i) => (
         <button
           key={option}
           role="radio"
           aria-checked={option === value}
           aria-label={optionLabel?.(option)}
-          tabIndex={option === value ? 0 : -1}
+          tabIndex={option === value || (i === 0 && !options.includes(value)) ? 0 : -1}
           className={option === value ? 'on' : ''}
           onClick={() => onChange(option)}
         >

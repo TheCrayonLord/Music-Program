@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { addNote, createProject } from '../model/project'
 import type { Note, Project } from '../model/types'
@@ -36,7 +36,7 @@ test('tapping an empty cell adds a one-step note there and previews its pitch', 
   up(grid, 33, 25)
   expect(notes()).toHaveLength(1)
   expect(notes()[0]).toMatchObject({ step: 1, pitch: 95, lengthSteps: 1 })
-  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[1].id, { pitch: 95 })
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[1].id, { pitch: 95, velocity: 0.8 })
 })
 
 test('tapping a note deletes it', async () => {
@@ -193,4 +193,65 @@ test('losing capture on the grid itself cancels the gesture', async () => {
   fireEvent.lostPointerCapture(grid, { pointerId: 1 })
   up(grid, 104, 30)
   expect(notes()[0]).toMatchObject({ step: 1 })
+})
+
+// --- note length and strength ---
+
+test('new notes take the chosen length, cut short at the end of the pattern', async () => {
+  const { grid, notes, user } = await openBass()
+  await user.click(screen.getByRole('radio', { name: 'Quarter note' }))
+  down(grid, 33, 25)
+  up(grid, 33, 25)
+  expect(notes()[0]).toMatchObject({ step: 1, lengthSteps: 4 })
+  down(grid, 14 * 32 + 5, 60)
+  up(grid, 14 * 32 + 5, 60)
+  expect(notes()[1]).toMatchObject({ step: 14, lengthSteps: 2 })
+})
+
+test('stretching a note makes its length the one used for the next note', async () => {
+  const { grid, notes } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  down(grid, 94, 30) // right edge of the note
+  move(grid, 94 + 64, 30)
+  up(grid, 94 + 64, 30)
+  expect(notes()[0].lengthSteps).toBe(4)
+  expect(screen.getByRole('radio', { name: 'Quarter note' })).toBeChecked()
+  down(grid, 8 * 32 + 5, 60)
+  up(grid, 8 * 32 + 5, 60)
+  expect(notes()[1].lengthSteps).toBe(4)
+})
+
+test('new notes take the chosen strength and look different', async () => {
+  const { grid, notes, user, engine, store } = await openBass()
+  await user.click(screen.getByRole('radio', { name: 'Loud' }))
+  down(grid, 33, 25)
+  up(grid, 33, 25)
+  expect(notes()[0].velocity).toBe(1)
+  expect(grid.querySelector('.note')).toHaveClass('loud')
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[1].id, {
+    pitch: 95,
+    velocity: 1,
+  })
+})
+
+test('tapping a note of another strength changes it instead of deleting it', async () => {
+  const { grid, notes, user } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  await user.click(screen.getByRole('radio', { name: 'Soft' }))
+  down(grid, 40, 30)
+  up(grid, 40, 30)
+  expect(notes()).toHaveLength(1)
+  expect(notes()[0].velocity).toBe(0.45)
+  expect(grid.querySelector('.note')).toHaveClass('soft')
+  down(grid, 40, 30)
+  up(grid, 40, 30)
+  expect(notes()).toEqual([])
+})
+
+test('a length that is not one of the choices leaves none chosen but the group still reachable by Tab', async () => {
+  const { grid } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  down(grid, 94, 30)
+  move(grid, 94 + 32, 30)
+  up(grid, 94 + 32, 30) // 3 steps
+  const radios = within(screen.getByRole('radiogroup', { name: 'Length of new notes' })).getAllByRole('radio')
+  expect(radios.some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false)
+  expect(radios[0]).toHaveAttribute('tabindex', '0')
 })

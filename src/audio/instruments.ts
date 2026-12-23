@@ -1,0 +1,309 @@
+import * as Tone from 'tone'
+import { audibleTrackIds } from '../model/project'
+import { stepSeconds } from '../model/timeline'
+import type { Trigger } from '../model/timeline'
+import type { DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
+import { DRUM_KITS } from './presets'
+
+export interface Rig {
+  /** Start one sound at an audio-clock time. stepSec is the current length of a sixteenth. */
+  trigger(t: Trigger, time: number, stepSec: number): void
+  /** Make the audio graph match the project: tracks, volumes, sends, sound settings. */
+  sync(p: Project): void
+  /** Silence every held note. */
+  releaseAll(): void
+  dispose(): void
+}
+
+interface TrackNodes {
+  key: string
+  out: Tone.Gain
+  reverbSend: Tone.Gain
+  delaySend: Tone.Gain
+  trigger(t: Trigger, time: number, stepSec: number): void
+  setParams(params: SynthParams): void
+  releaseAll(): void
+  dispose(): void
+}
+
+const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
+const toDb = (gain: number) => 20 * Math.log10(Math.max(gain, 0.0001))
+
+/** A noise burst that fades out: a small, dependency-free room sound for the convolver. */
+function impulseResponse(seconds: number): AudioBuffer {
+  const ctx = Tone.getContext()
+  const rate = ctx.sampleRate
+  const length = Math.floor(rate * seconds)
+  const buffer = ctx.createBuffer(2, length, rate)
+  // Fixed seed so an exported song has the same reverb as the one heard live.
+  let seed = 0x2f6e2b1
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+    return (seed >>> 0) / 0xffffffff
+  }
+  for (let c = 0; c < 2; c++) {
+    const data = buffer.getChannelData(c)
+    for (let i = 0; i < length; i++) {
+      data[i] = (random() * 2 - 1) * (1 - i / length) ** 3
+    }
+  }
+  return buffer
+}
+
+function buildDrums(kit: DrumKit, out: Tone.Gain): Omit<TrackNodes, 'key' | 'out' | 'reverbSend' | 'delaySend'> {
+  const k = DRUM_KITS[kit]
+  const nodes: { dispose(): void }[] = []
+  const keep = <T extends { dispose(): void }>(n: T): T => {
+    nodes.push(n)
+    return n
+  }
+  const bus = keep(new Tone.Gain(1))
+  const tone = keep(new Tone.Filter(k.lowpass, 'lowpass'))
+  if (k.drive > 0) {
+    bus.chain(keep(new Tone.Distortion(k.drive)), tone, out)
+  } else {
+    bus.chain(tone, out)
+  }
+
+  const membrane = (voice: DrumVoice) => {
+    const p = k.voices[voice]
+    return keep(
+      new Tone.MembraneSynth({
+        pitchDecay: Math.min(0.08, p.decay / 4),
+        octaves: p.sweep,
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.001, decay: p.decay, sustain: 0, release: 0.05 },
+        volume: toDb(p.level),
+      }),
+    ).connect(bus)
+  }
+  const noise = (voice: DrumVoice, type: BiquadFilterType) => {
+    const p = k.voices[voice]
+    const filter = keep(new Tone.Filter(p.filter, type)).connect(bus)
+    return keep(
+      new Tone.NoiseSynth({
+        noise: { type: 'white' },
+        envelope: { attack: 0.001, decay: p.decay, sustain: 0, release: 0.03 },
+        volume: toDb(p.level),
+      }),
+    ).connect(filter)
+  }
+
+  const kick = membrane('kick')
+  const tomLow = membrane('tomLow')
+  const tomHigh = membrane('tomHigh')
+  const snareBody = keep(
+    new Tone.MembraneSynth({
+      pitchDecay: 0.02,
+      octaves: 1,
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: 0.09, sustain: 0, release: 0.03 },
+      volume: toDb(k.voices.snare.level * 0.6),
+    }),
+  ).connect(bus)
+  const snareNoise = noise('snare', 'highpass')
+  const clap = noise('clap', 'bandpass')
+  const closedHat = noise('closedHat', 'highpass')
+  const openHat = noise('openHat', 'highpass')
+  const rim = keep(
+    new Tone.Synth({
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: k.voices.rim.decay, sustain: 0, release: 0.02 },
+      volume: toDb(k.voices.rim.level),
+    }),
+  ).connect(bus)
+
+  // Each voice is monophonic; two starts at the same instant would throw, so hits are
+  // nudged to stay strictly after that voice's previous hit.
+  const last: Partial<Record<DrumVoice, number>> = {}
+  const after = (voice: DrumVoice, time: number) => {
+    const t = Math.max(time, (last[voice] ?? -1) + 0.002)
+    last[voice] = t
+    return t
+  }
+
+  return {
+    trigger(t, time) {
+      if (t.kind !== 'drum') return
+      const p = k.voices[t.voice]
+      const at = after(t.voice, time)
+      switch (t.voice) {
+        case 'kick':
+          kick.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
+          break
+        case 'tomLow':
+          tomLow.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
+          break
+        case 'tomHigh':
+          tomHigh.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
+          break
+        case 'snare':
+          snareBody.triggerAttackRelease(p.freq, 0.09, at, t.velocity)
+          snareNoise.triggerAttackRelease(p.decay, at, t.velocity)
+          break
+        case 'clap':
+          // Three quick bursts, then the tail.
+          clap.triggerAttackRelease(0.008, at, t.velocity)
+          clap.triggerAttackRelease(0.008, at + 0.012, t.velocity)
+          clap.triggerAttackRelease(p.decay, at + 0.024, t.velocity)
+          last.clap = at + 0.024
+          break
+        case 'closedHat':
+          openHat.triggerRelease(at) // a closed hat chokes a ringing open hat
+          closedHat.triggerAttackRelease(p.decay, at, t.velocity)
+          break
+        case 'openHat':
+          openHat.triggerAttackRelease(p.decay, at, t.velocity)
+          break
+        case 'rim':
+          rim.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
+          break
+      }
+    },
+    setParams() {},
+    releaseAll() {},
+    dispose() {
+      for (const n of nodes) n.dispose()
+    },
+  }
+}
+
+function buildSynth(
+  params: SynthParams,
+  out: Tone.Gain,
+): Omit<TrackNodes, 'key' | 'out' | 'reverbSend' | 'delaySend'> {
+  const filter = new Tone.Filter(params.cutoff, 'lowpass').connect(out)
+  const synth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: { type: params.wave },
+    envelope: { attack: params.attack, decay: 0.2, sustain: 0.6, release: params.release },
+    volume: -8,
+  }).connect(filter)
+  synth.maxPolyphony = 12
+  let applied = JSON.stringify(params)
+  return {
+    trigger(t, time, stepSec) {
+      if (t.kind !== 'note') return
+      const length = Math.max(0.03, t.lengthSteps * stepSec * 0.95)
+      synth.triggerAttackRelease(midiToHz(t.pitch), length, time, t.velocity)
+    },
+    setParams(next) {
+      const key = JSON.stringify(next)
+      if (key === applied) return
+      applied = key
+      synth.set({
+        oscillator: { type: next.wave },
+        envelope: { attack: next.attack, release: next.release },
+      })
+      filter.frequency.rampTo(next.cutoff, 0.03)
+    },
+    releaseAll() {
+      synth.releaseAll()
+    },
+    dispose() {
+      synth.dispose()
+      filter.dispose()
+    },
+  }
+}
+
+/**
+ * Builds the whole audio graph for a project in the current Tone context, so it must be
+ * called inside the context it will play in (the live one, or inside Tone.Offline).
+ */
+export function buildRig(p: Project): Rig {
+  const limiter = new Tone.Limiter(-1).toDestination()
+  const master = new Tone.Gain(1.4).connect(limiter)
+  const reverb = new Tone.Convolver({ url: impulseResponse(2.5), normalize: true }).connect(master)
+  const reverbLevel = new Tone.Gain(0.6).connect(reverb)
+  const delay = new Tone.FeedbackDelay({
+    delayTime: stepSeconds(p.bpm) * 3,
+    maxDelay: 2,
+    feedback: 0.35,
+    wet: 1,
+  }).connect(master)
+  const tracks = new Map<string, TrackNodes>()
+  let first = true
+
+  const set = (param: Tone.Param<'gain'>, value: number) => {
+    if (first) param.value = value
+    else param.rampTo(value, 0.02)
+  }
+
+  const buildTrack = (track: Track, key: string): TrackNodes => {
+    const out = new Tone.Gain(0).connect(master)
+    const reverbSend = new Tone.Gain(0).connect(reverbLevel)
+    const delaySend = new Tone.Gain(0).connect(delay)
+    out.fan(reverbSend, delaySend)
+    const voice =
+      track.kind === 'drums'
+        ? buildDrums(track.preset as DrumKit, out)
+        : buildSynth(track.params!, out)
+    return {
+      key,
+      out,
+      reverbSend,
+      delaySend,
+      ...voice,
+      dispose() {
+        voice.dispose()
+        out.dispose()
+        reverbSend.dispose()
+        delaySend.dispose()
+      },
+    }
+  }
+
+  const rig: Rig = {
+    trigger(t, time, stepSec) {
+      try {
+        tracks.get(t.trackId)?.trigger(t, time, stepSec)
+      } catch (err) {
+        // One bad trigger must never stop the transport.
+        console.warn('trigger failed', err)
+      }
+    },
+    sync(project) {
+      const audible = audibleTrackIds(project)
+      const seen = new Set<string>()
+      for (const track of project.tracks) {
+        seen.add(track.id)
+        // Drum kits are rebuilt when the kit changes; synth settings are applied in place.
+        const key = track.kind === 'drums' ? `drums:${track.preset}` : 'synth'
+        let nodes = tracks.get(track.id)
+        if (nodes && nodes.key !== key) {
+          nodes.dispose()
+          nodes = undefined
+        }
+        if (!nodes) {
+          nodes = buildTrack(track, key)
+          tracks.set(track.id, nodes)
+        }
+        if (track.params) nodes.setParams(track.params)
+        set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
+        set(nodes.reverbSend.gain, track.reverbSend)
+        set(nodes.delaySend.gain, track.delaySend)
+      }
+      for (const [id, nodes] of tracks) {
+        if (!seen.has(id)) {
+          nodes.dispose()
+          tracks.delete(id)
+        }
+      }
+      // Delay repeats on the dotted eighth.
+      const delayTime = Math.min(2, stepSeconds(project.bpm) * 3)
+      if (first) delay.delayTime.value = delayTime
+      else delay.delayTime.rampTo(delayTime, 0.1)
+      first = false
+    },
+    releaseAll() {
+      for (const nodes of tracks.values()) nodes.releaseAll()
+    },
+    dispose() {
+      for (const nodes of tracks.values()) nodes.dispose()
+      tracks.clear()
+      for (const n of [delay, reverbLevel, reverb, master, limiter]) n.dispose()
+    },
+  }
+  rig.sync(p)
+  return rig
+}

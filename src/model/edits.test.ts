@@ -240,3 +240,70 @@ test('clearPatternTrack empties one track in one pattern only', () => {
   expect(q.patterns[0].notes[bass]).toHaveLength(1)
   expect(clearPatternTrack(q, pat, drums)).toBe(q)
 })
+
+// --- review fixes ---
+
+test('updateTrack keeps sound settings sane', () => {
+  const p = createProject()
+  const { bass } = ids(p)
+  const before = p.tracks[1].params!
+  const q = updateTrack(p, bass, {
+    params: { wave: 'noise' as never, cutoff: NaN, attack: -1, release: Infinity },
+  })
+  expect(q.tracks[1].params).toEqual({ ...before, attack: 0.001 })
+  const r = updateTrack(p, bass, { params: { wave: 'square', cutoff: 50000, attack: 9, release: 0 } })
+  expect(r.tracks[1].params).toEqual({ wave: 'square', cutoff: 10000, attack: 1, release: 0.05 })
+})
+
+test('updateTrack ignores undefined keys and returns the same project for a no-op', () => {
+  const p = createProject()
+  const { drums } = ids(p)
+  expect(updateTrack(p, drums, {})).toBe(p)
+  expect(updateTrack(p, drums, { name: undefined, mute: undefined })).toBe(p)
+  expect(updateTrack(p, drums, { volume: p.tracks[0].volume })).toBe(p)
+  expect(updateTrack(p, drums, { preset: 'bass' })).toBe(p)
+})
+
+test('notes with non-finite numbers are refused, not moved to step 0', () => {
+  let p = createProject()
+  const { pat, bass } = ids(p)
+  expect(addNote(p, pat, bass, { step: NaN, lengthSteps: 1, pitch: 40, velocity: 0.8 })).toBe(p)
+  p = addNote(p, pat, bass, { step: 0, lengthSteps: 1, pitch: 40, velocity: 0.8 })
+  p = addNote(p, pat, bass, { step: 5, lengthSteps: 1, pitch: 40, velocity: 0.8 })
+  const moving = p.patterns[0].notes[bass][1].id
+  const q = updateNote(p, pat, bass, moving, { step: NaN })
+  expect(q).toBe(p)
+  expect(updateNote(p, pat, bass, moving, {})).toBe(p)
+})
+
+test('updateNote landing on another note replaces it', () => {
+  let p = createProject()
+  const { pat, bass } = ids(p)
+  p = addNote(p, pat, bass, { step: 0, lengthSteps: 1, pitch: 40, velocity: 0.8 })
+  p = addNote(p, pat, bass, { step: 5, lengthSteps: 1, pitch: 40, velocity: 0.8 })
+  const moving = p.patterns[0].notes[bass][1].id
+  p = updateNote(p, pat, bass, moving, { step: 0 })
+  expect(p.patterns[0].notes[bass].map((n) => n.id)).toEqual([moving])
+})
+
+test('setArrangement with the same list returns the same project', () => {
+  const p = createProject()
+  expect(setArrangement(p, [...p.arrangement])).toBe(p)
+})
+
+test('toggleHit refuses an unknown voice', () => {
+  const p = createProject()
+  const { pat, drums } = ids(p)
+  expect(toggleHit(p, pat, drums, 'cowbell' as never, 0)).toBe(p)
+})
+
+test('removeTrack drops notes too, and duplicatePattern gives notes new ids', () => {
+  let p = createProject()
+  const { pat, drums, bass } = ids(p)
+  p = addNote(p, pat, bass, { step: 0, lengthSteps: 1, pitch: 36, velocity: 0.8 })
+  const d = duplicatePattern(p, pat)
+  expect(d.patterns[1].notes[bass][0].id).not.toBe(d.patterns[0].notes[bass][0].id)
+  const r = removeTrack(p, bass)
+  expect(r.patterns[0].notes).not.toHaveProperty(bass)
+  expect(removeTrack(r, drums)).toBe(r)
+})

@@ -27,6 +27,12 @@ export const SWING_MAX = 0.6
 export const PITCH_MIN = 24
 export const PITCH_MAX = 96
 export const DEFAULT_VELOCITY = 0.8
+export const CUTOFF_MIN = 100
+export const CUTOFF_MAX = 10000
+export const ATTACK_MIN = 0.001
+export const ATTACK_MAX = 1
+export const RELEASE_MIN = 0.05
+export const RELEASE_MAX = 3
 
 export type Wave = 'sine' | 'triangle' | 'sawtooth' | 'square'
 

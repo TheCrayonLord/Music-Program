@@ -1,6 +1,13 @@
 import {
   BPM_MAX,
   BPM_MIN,
+  ATTACK_MAX,
+  ATTACK_MIN,
+  CUTOFF_MAX,
+  CUTOFF_MIN,
+  DRUM_VOICES,
+  RELEASE_MAX,
+  RELEASE_MIN,
   DRUM_KITS_LIST,
   MAX_STEPS,
   MAX_TRACKS,
@@ -22,7 +29,13 @@ import type {
 } from './types'
 
 export function newId(): string {
-  return crypto.randomUUID()
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  // Plain-http pages (a dev server opened from a phone) have no randomUUID.
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
 /** Starting sound for each synth preset. The audio layer plays whatever is in track.params. */
@@ -81,6 +94,20 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+function isNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v)
+}
+
+function isSynthParams(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    ['sine', 'triangle', 'sawtooth', 'square'].includes(v.wave as string) &&
+    isNum(v.cutoff) &&
+    isNum(v.attack) &&
+    isNum(v.release)
+  )
+}
+
 function isTrack(v: unknown): boolean {
   return (
     isRecord(v) &&
@@ -88,41 +115,66 @@ function isTrack(v: unknown): boolean {
     typeof v.name === 'string' &&
     (v.kind === 'drums' || v.kind === 'synth') &&
     typeof v.preset === 'string' &&
-    typeof v.volume === 'number' &&
-    (v.kind === 'drums' || isRecord(v.params))
+    presetFitsKind(v.kind, v.preset) &&
+    isNum(v.volume) &&
+    isNum(v.reverbSend) &&
+    isNum(v.delaySend) &&
+    typeof v.mute === 'boolean' &&
+    typeof v.solo === 'boolean' &&
+    (v.kind === 'drums' || isSynthParams(v.params))
+  )
+}
+
+function isNote(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    isNum(v.step) &&
+    isNum(v.lengthSteps) &&
+    isNum(v.pitch) &&
+    isNum(v.velocity)
   )
 }
 
 function isPattern(v: unknown): boolean {
-  return (
-    isRecord(v) &&
-    typeof v.id === 'string' &&
-    typeof v.name === 'string' &&
-    (v.lengthSteps === 16 || v.lengthSteps === 32 || v.lengthSteps === 64) &&
-    isRecord(v.drumHits) &&
-    isRecord(v.notes)
+  if (!isRecord(v)) return false
+  if (typeof v.id !== 'string' || typeof v.name !== 'string') return false
+  if (v.lengthSteps !== 16 && v.lengthSteps !== 32 && v.lengthSteps !== 64) return false
+  if (!isRecord(v.drumHits) || !isRecord(v.notes)) return false
+  const hitsOk = Object.values(v.drumHits).every(
+    (byVoice) =>
+      isRecord(byVoice) &&
+      Object.values(byVoice).every(
+        (hits) =>
+          Array.isArray(hits) &&
+          hits.length === MAX_STEPS &&
+          hits.every((h) => typeof h === 'boolean'),
+      ),
   )
+  const notesOk = Object.values(v.notes).every(
+    (notes) => Array.isArray(notes) && notes.every(isNote),
+  )
+  return hitsOk && notesOk
 }
 
 /** True when a value loaded from storage is safe to hand to the rest of the app. */
 export function isProject(value: unknown): value is Project {
   if (!isRecord(value)) return false
+  if (value.version !== 1 || typeof value.id !== 'string' || typeof value.name !== 'string') {
+    return false
+  }
+  if (!isNum(value.bpm) || value.bpm < BPM_MIN || value.bpm > BPM_MAX) return false
+  if (!isNum(value.swing) || value.swing < 0 || value.swing > SWING_MAX) return false
+  if (!isNum(value.updatedAt)) return false
+  const { tracks, patterns, arrangement } = value
+  if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > MAX_TRACKS) return false
+  if (!tracks.every(isTrack)) return false
+  if (!Array.isArray(patterns) || patterns.length < 1 || !patterns.every(isPattern)) return false
+  const ids = new Set(patterns.map((pat: Pattern) => pat.id))
   return (
-    value.version === 1 &&
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.bpm === 'number' &&
-    Number.isFinite(value.bpm) &&
-    typeof value.swing === 'number' &&
-    typeof value.updatedAt === 'number' &&
-    Array.isArray(value.tracks) &&
-    value.tracks.length > 0 &&
-    value.tracks.every(isTrack) &&
-    Array.isArray(value.patterns) &&
-    value.patterns.length > 0 &&
-    value.patterns.every(isPattern) &&
-    Array.isArray(value.arrangement) &&
-    value.arrangement.every((id) => typeof id === 'string')
+    Array.isArray(arrangement) &&
+    arrangement.length > 0 &&
+    arrangement.every((id) => typeof id === 'string' && ids.has(id))
   )
 }
 
@@ -194,6 +246,25 @@ export function removeTrack(p: Project, trackId: string): Project {
   }
 }
 
+const WAVES: readonly string[] = ['sine', 'triangle', 'sawtooth', 'square']
+
+/** Sound settings with every field in range; bad values fall back to the current ones. */
+function cleanParams(next: SynthParams, current: SynthParams): SynthParams {
+  const num = (v: number, fallback: number, min: number, max: number) =>
+    Number.isFinite(v) ? clamp(v, min, max) : fallback
+  return {
+    wave: WAVES.includes(next.wave) ? next.wave : current.wave,
+    cutoff: num(next.cutoff, current.cutoff, CUTOFF_MIN, CUTOFF_MAX),
+    attack: num(next.attack, current.attack, ATTACK_MIN, ATTACK_MAX),
+    release: num(next.release, current.release, RELEASE_MIN, RELEASE_MAX),
+  }
+}
+
+function sameShallow(a: object, b: object): boolean {
+  const ka = Object.keys(a) as (keyof typeof a)[]
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k])
+}
+
 export function updateTrack(
   p: Project,
   trackId: string,
@@ -201,13 +272,22 @@ export function updateTrack(
 ): Project {
   const track = findTrack(p, trackId)
   if (!track) return p
-  const next: Track = { ...track, ...patch, id: track.id, kind: track.kind }
+  const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+  const next: Track = { ...track, ...defined, id: track.id, kind: track.kind }
   if (!presetFitsKind(next.kind, next.preset)) next.preset = track.preset
-  if (next.kind === 'drums') next.params = null
-  else if (!next.params) next.params = track.params
+  if (typeof next.name !== 'string' || !next.name.trim()) next.name = track.name
+  next.mute = next.mute === true
+  next.solo = next.solo === true
+  if (track.params === null) next.params = null
+  else if (!next.params || next.params === track.params) next.params = track.params
+  else {
+    const cleaned = cleanParams(next.params, track.params)
+    next.params = sameShallow(cleaned, track.params) ? track.params : cleaned
+  }
   for (const key of ['volume', 'reverbSend', 'delaySend'] as const) {
     next[key] = Number.isFinite(next[key]) ? clamp(next[key], 0, 1) : track[key]
   }
+  if (sameShallow(next, track)) return p
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? next : t)) }
 }
 
@@ -220,6 +300,7 @@ export function toggleHit(
 ): Project {
   if (findTrack(p, trackId)?.kind !== 'drums') return p
   if (!Number.isInteger(step) || step < 0 || step >= MAX_STEPS) return p
+  if (!DRUM_VOICES.includes(voice)) return p
   return mapPattern(p, patternId, (pat) => {
     const trackHits = pat.drumHits[trackId] ?? {}
     const hits = Array.from({ length: MAX_STEPS }, (_, i) => trackHits[voice]?.[i] === true)
@@ -228,14 +309,17 @@ export function toggleHit(
   })
 }
 
+function noteIsFinite(n: Omit<Note, 'id'>): boolean {
+  return [n.step, n.lengthSteps, n.pitch, n.velocity].every((v) => Number.isFinite(v))
+}
+
 function cleanNote(n: Note): Note {
-  const num = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback)
   return {
     id: n.id,
-    step: clamp(Math.round(num(n.step, 0)), 0, MAX_STEPS - 1),
-    lengthSteps: clamp(Math.round(num(n.lengthSteps, 1)), 1, MAX_STEPS),
-    pitch: clamp(Math.round(num(n.pitch, 60)), PITCH_MIN, PITCH_MAX),
-    velocity: clamp(num(n.velocity, 0.8), 0, 1),
+    step: clamp(Math.round(n.step), 0, MAX_STEPS - 1),
+    lengthSteps: clamp(Math.round(n.lengthSteps), 1, MAX_STEPS),
+    pitch: clamp(Math.round(n.pitch), PITCH_MIN, PITCH_MAX),
+    velocity: clamp(n.velocity, 0, 1),
   }
 }
 
@@ -245,7 +329,7 @@ export function addNote(
   trackId: string,
   note: Omit<Note, 'id'>,
 ): Project {
-  if (findTrack(p, trackId)?.kind !== 'synth') return p
+  if (findTrack(p, trackId)?.kind !== 'synth' || !noteIsFinite(note)) return p
   const added = cleanNote({ ...note, id: newId() })
   return mapPattern(p, patternId, (pat) => {
     const others = (pat.notes[trackId] ?? []).filter(
@@ -255,6 +339,10 @@ export function addNote(
   })
 }
 
+/**
+ * Patches one note. Landing on another note's step and pitch replaces that note, so callers
+ * should commit a drag once on release rather than on every pointer move.
+ */
 export function updateNote(
   p: Project,
   patternId: string,
@@ -266,8 +354,11 @@ export function updateNote(
     const notes = pat.notes[trackId] ?? []
     const current = notes.find((n) => n.id === noteId)
     if (!current) return pat
-    const next = cleanNote({ ...current, ...patch, id: noteId })
-    // Landing on another note's step and pitch replaces that note.
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+    const merged = { ...current, ...defined, id: noteId }
+    if (!noteIsFinite(merged)) return pat
+    const next = cleanNote(merged)
+    if (sameShallow(next, current)) return pat
     const kept = notes.filter(
       (n) => n.id === noteId || !(n.step === next.step && n.pitch === next.pitch),
     )
@@ -343,7 +434,9 @@ export function clearPatternTrack(p: Project, patternId: string, trackId: string
 export function setArrangement(p: Project, arrangement: string[]): Project {
   const known = new Set(p.patterns.map((pat) => pat.id))
   const next = arrangement.filter((id) => known.has(id))
-  return next.length ? { ...p, arrangement: next } : p
+  if (!next.length) return p
+  const same = next.length === p.arrangement.length && next.every((id, i) => id === p.arrangement[i])
+  return same ? p : { ...p, arrangement: next }
 }
 
 /** Tracks that should make sound: mute wins over solo, any solo silences the rest. */

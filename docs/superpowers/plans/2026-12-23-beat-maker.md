@@ -31,7 +31,7 @@
 2. **Shrinking a pattern from 64 to 16 steps with notes beyond step 16, or a note that runs past the pattern end** → nothing past the end plays, no note is left ringing, and growing the pattern back restores the hidden notes (Task 3).
 3. **Arrangement mixing 16- and 64-step patterns, or a pattern repeated** → song position and total length are correct at every boundary (Task 3).
 4. **BPM field emptied, non-numeric, or out of range** → value clamps to 40–240; playback never gets NaN (Task 2).
-5. **Play tapped repeatedly, or Play during export** → exactly one playback runs; no doubled or stuck sound (Task 4).
+5. **Play tapped repeatedly, or Play during export** → exactly one playback runs; no doubled or stuck sound (Tasks 4 and 10).
 
 ## File Structure
 
@@ -165,7 +165,7 @@ test('mute wins over solo; any solo silences the rest', () => {
   expect(audibleTrackIds(p)).toEqual(new Set([a, b, c]))
   p = updateTrack(p, a, { solo: true }); expect(audibleTrackIds(p)).toEqual(new Set([a]))
   p = updateTrack(p, a, { mute: true }); expect(audibleTrackIds(p)).toEqual(new Set())
-  p = updateTrack(p, b, { mute: true, solo: false }); // no solo that is unmuted → still only solo set applies
+  p = updateTrack(p, b, { solo: true }); expect(audibleTrackIds(p)).toEqual(new Set([b]))  // a is solo but muted
 })
 test('removePattern drops it from the arrangement and refuses the last one', () => {
   let p = addPattern(createProject()); const [first, second] = p.patterns.map(x => x.id)

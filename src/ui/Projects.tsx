@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { exportWav } from '../audio/exportFile'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { canShareFile, downloadFile, renderWavFile, shareFile } from '../audio/exportFile'
 import { createProject, newId, renameProject } from '../model/project'
 import type { Project } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
@@ -17,8 +17,29 @@ export function Projects() {
   const { stop, busy, setBusy } = usePlayback()
   const [saved, setSaved] = useState<ProjectSummary[] | null>(null)
   const [status, setStatus] = useState('')
+  /** A rendered song waiting for the tap that sends it to the share sheet. */
+  const [ready, setReady] = useState<File | null>(null)
+  // One storage action at a time: a second tap while one is running is ignored, so Open,
+  // New, Rename, Duplicate and Delete can never interleave.
+  const working = useRef(false)
+  const [locked, setLocked] = useState(false)
+  const refreshSeq = useRef(0)
+
+  const exclusive = async (action: () => Promise<void>) => {
+    if (working.current) return
+    working.current = true
+    setLocked(true)
+    setStatus('')
+    try {
+      await action()
+    } finally {
+      working.current = false
+      setLocked(false)
+    }
+  }
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current
     await store.flush()
     let list = await listProjects()
     const open = store.getState().project
@@ -28,7 +49,8 @@ export function Projects() {
       await saveProject(open).catch(() => {})
       list = await listProjects()
     }
-    setSaved(list)
+    // A newer refresh has started; let it have the last word.
+    if (seq === refreshSeq.current) setSaved(list)
   }, [store])
 
   useEffect(() => {
@@ -91,7 +113,7 @@ export function Projects() {
     const copy: Project = {
       ...structuredClone(source),
       id: newId(),
-      name: `${source.name} copy`,
+      name: `${source.name.slice(0, 55)} copy`,
       updatedAt: Date.now(),
     }
     try {
@@ -123,9 +145,17 @@ export function Projects() {
     stop()
     setBusy(true)
     setStatus('')
+    setReady(null)
     try {
-      await exportWav(store.getState().project)
-      setStatus('Exported.')
+      const file = await renderWavFile(store.getState().project)
+      if (canShareFile(file)) {
+        // Sharing needs a fresh tap, and the one that started the render is too old by now.
+        setReady(file)
+        setStatus('Your song is ready.')
+      } else {
+        downloadFile(file)
+        setStatus('Exported.')
+      }
     } catch (err) {
       setStatus(`Export failed: ${err instanceof Error ? err.message : 'unknown error'}`)
     } finally {
@@ -133,11 +163,20 @@ export function Projects() {
     }
   }
 
+  const shareReady = async () => {
+    if (!ready) return
+    const outcome = await shareFile(ready)
+    if (outcome === 'shared') setStatus('Shared.')
+    if (outcome === 'downloaded') setStatus('Saved to your downloads.')
+  }
+
+  const off = busy || locked
+
   return (
     <section className="projects" aria-label="Projects">
       <div className="projects-head">
         <h2>Projects</h2>
-        <button aria-label="Close projects" onClick={close}>
+        <button aria-label="Close projects" disabled={busy} onClick={close}>
           ✕
         </button>
       </div>
@@ -145,7 +184,16 @@ export function Projects() {
         <button className="primary" disabled={busy} onClick={() => void runExport()}>
           {busy ? 'Rendering…' : 'Export WAV'}
         </button>
-        <button disabled={busy} onClick={() => void createNew()}>
+        {ready && (
+          <button
+            className="primary"
+            aria-label={`Share or save ${ready.name}`}
+            onClick={() => void shareReady()}
+          >
+            Share / save file
+          </button>
+        )}
+        <button disabled={off} onClick={() => void exclusive(createNew)}>
           New project
         </button>
       </div>
@@ -158,8 +206,8 @@ export function Projects() {
             <button
               className="project-open"
               aria-label={`Open ${row.name}`}
-              disabled={busy}
-              onClick={() => void open(row.id)}
+              disabled={off}
+              onClick={() => void exclusive(() => open(row.id))}
             >
               <span className="project-title">{row.name}</span>
               <span className="project-when">
@@ -167,21 +215,25 @@ export function Projects() {
                 {when(row.updatedAt)}
               </span>
             </button>
-            <button aria-label={`Rename ${row.name}`} disabled={busy} onClick={() => void rename(row)}>
+            <button
+              aria-label={`Rename ${row.name}`}
+              disabled={off}
+              onClick={() => void exclusive(() => rename(row))}
+            >
               ✎
             </button>
             <button
               aria-label={`Duplicate ${row.name}`}
-              disabled={busy}
-              onClick={() => void duplicate(row)}
+              disabled={off}
+              onClick={() => void exclusive(() => duplicate(row))}
             >
               ⧉
             </button>
             <button
               className="danger"
               aria-label={`Delete ${row.name}`}
-              disabled={busy}
-              onClick={() => void remove(row)}
+              disabled={off}
+              onClick={() => void exclusive(() => remove(row))}
             >
               🗑
             </button>

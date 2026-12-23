@@ -1,1 +1,53 @@
-# Music-Program
+# Beat Maker
+
+A music-making app that runs in the browser on a phone or a computer. Build drum and synth
+patterns, chain them into a song, and export it as a WAV file. It works offline and can be
+installed to the home screen.
+
+## Using it
+
+- **Tracks** are drum kits or synths. Tap a track to edit what it plays; use the slider for
+  volume, **M** to mute, **S** to solo, and ⚙ for its sound and effects.
+- **Drum tracks** have a step grid: tap a cell to turn a hit on or off.
+- **Synth tracks** have a piano roll: tap to add a note, drag it to move it, drag its right end
+  to change its length, tap it again to delete it.
+- **Patterns** are 1, 2 or 4 bars long. The strip along the bottom is the song: add patterns
+  with **+**, reorder them with ◀ ▶.
+- **Pattern / Song** at the top chooses whether Play loops the current pattern or plays the
+  whole song.
+- **☰** opens your projects. Everything saves automatically on the device. **Export WAV** renders
+  the song to an audio file.
+
+If you hear nothing on an iPhone, check that the silent switch is off.
+
+## Running it locally
+
+```
+npm install
+npm run dev        # development server
+npm test           # unit tests
+npm run build      # production build in dist/
+npm run preview    # serve the production build
+npx playwright test --trace off   # end-to-end tests (builds first)
+```
+
+To try it on a phone on the same network: `npm run dev -- --host`, then open the address it
+prints. Installing to the home screen and offline use need https, so test those on the
+published site.
+
+## Publishing
+
+Pushing to `main` builds the app and publishes it to GitHub Pages
+(`.github/workflows/deploy.yml`). One-time setup: in the repository's **Settings → Pages**, set
+**Source** to **GitHub Actions**.
+
+## How it is put together
+
+- `src/model` — the project data and every edit to it, as pure functions. No browser APIs.
+- `src/audio` — instruments and effects (Tone.js), live playback, offline rendering, WAV encoding.
+  Live playback and export share the same per-step code, so the exported file matches what you hear.
+- `src/storage` — projects in IndexedDB.
+- `src/state` — the store: undo/redo and autosave.
+- `src/ui` — React components.
+
+All sounds are synthesized; there are no audio sample files.

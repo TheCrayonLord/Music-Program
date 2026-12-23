@@ -116,7 +116,7 @@ test('the dragged note is drawn at its new place before release', async () => {
 
 test('tapping a piano key previews it', async () => {
   const { user, engine, store } = await openBass()
-  await user.click(screen.getByRole('button', { name: 'Play C3' }))
+  await user.click(screen.getByRole('button', { name: 'C3 key' }))
   expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[1].id, { pitch: 48 })
 })
 
@@ -173,4 +173,24 @@ test('a note hanging past the end of a shortened pattern keeps its place and can
   move(grid, 476, 6)
   up(grid, 476, 6)
   expect(notes()[0]).toMatchObject({ step: 14, lengthSteps: 1 })
+})
+
+test('losing pointer capture on the note element itself does not cancel the drag', async () => {
+  // Touch pointers are captured by the element they land on; when the grid takes capture
+  // over, the note fires lostpointercapture, which bubbles up to the grid.
+  const { grid, notes } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  down(grid, 40, 30)
+  fireEvent.lostPointerCapture(grid.querySelector('.note')!, { pointerId: 1 })
+  move(grid, 104, 30)
+  up(grid, 104, 30)
+  expect(notes()[0]).toMatchObject({ step: 3 })
+})
+
+test('losing capture on the grid itself cancels the gesture', async () => {
+  const { grid, notes } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  down(grid, 40, 30)
+  move(grid, 104, 30)
+  fireEvent.lostPointerCapture(grid, { pointerId: 1 })
+  up(grid, 104, 30)
+  expect(notes()[0]).toMatchObject({ step: 1 })
 })

@@ -168,7 +168,8 @@ export function PianoRoll() {
                 key={pitch}
                 className={isBlackKey(pitch) ? 'key black' : 'key'}
                 style={{ height: ROW_H }}
-                aria-label={`Play ${pitchName(pitch)}`}
+                aria-label={`${pitchName(pitch)} key`}
+                tabIndex={-1}
                 onClick={() => engine.preview(trackId, { pitch })}
               >
                 {pitch % 12 === 0 ? pitchName(pitch) : ''}
@@ -185,7 +186,11 @@ export function PianoRoll() {
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerCancel}
-            onLostPointerCapture={onPointerCancel}
+            onLostPointerCapture={(e) => {
+              // This event bubbles: a note that hands its implicit touch capture over to the
+              // grid fires it too, and that must not cancel the drag that is just starting.
+              if (e.target === e.currentTarget) onPointerCancel(e)
+            }}
           >
             {PITCHES.filter(isBlackKey).map((pitch) => (
               <div

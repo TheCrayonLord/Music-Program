@@ -7,7 +7,7 @@ export function wavFileName(projectName: string): string {
   return `${base || 'Untitled'}.wav`
 }
 
-function download(file: File): void {
+export function downloadFile(file: File): void {
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
   link.href = url
@@ -19,27 +19,34 @@ function download(file: File): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-/** Renders the song and hands it to the user: the share sheet on phones, a download elsewhere. */
-export async function exportWav(p: Project): Promise<void> {
+/** Renders the whole song to a WAV file in memory. */
+export async function renderWavFile(p: Project): Promise<File> {
   const buffer = await renderSong(p)
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
     buffer.getChannelData(c),
   )
   const bytes = encodeWav(channels, buffer.sampleRate)
-  const file = new File([bytes.buffer as ArrayBuffer], wavFileName(p.name), { type: 'audio/wav' })
+  return new File([bytes.buffer as ArrayBuffer], wavFileName(p.name), { type: 'audio/wav' })
+}
 
-  const touchFirst =
-    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
-  if (touchFirst && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: p.name })
-      return
-    } catch (err) {
-      // Closing the share sheet is not a failure.
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      // Anything else (often: the tap that started the export is too long ago to count as
-      // permission) falls back to a plain download.
-    }
+/** True on phones and tablets whose browser can pass this file to the system share sheet. */
+export function canShareFile(file: File): boolean {
+  const touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  return touchFirst && typeof navigator.share === 'function' && !!navigator.canShare?.({ files: [file] })
+}
+
+/**
+ * Opens the share sheet. Must be called from a tap: browsers refuse to share without a recent
+ * one, which is why sharing is a separate step after the (slow) render. Falls back to a
+ * download if the browser refuses. Resolves to how the file left the app.
+ */
+export async function shareFile(file: File): Promise<'shared' | 'cancelled' | 'downloaded'> {
+  try {
+    await navigator.share({ files: [file], title: file.name })
+    return 'shared'
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'
+    downloadFile(file)
+    return 'downloaded'
   }
-  download(file)
 }

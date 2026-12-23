@@ -172,3 +172,75 @@ test('a project deleted elsewhere cannot be opened and disappears from the list'
   await waitFor(() => expect(rows()).toEqual(['Current']))
   expect(store.getState().project.name).toBe('Current')
 })
+
+// --- review fixes ---
+
+import { fireEvent } from '@testing-library/react'
+
+test('a double tap on New creates one project, not two', async () => {
+  await openProjects()
+  const button = screen.getByRole('button', { name: 'New project' })
+  fireEvent.click(button)
+  fireEvent.click(button)
+  await waitFor(async () => expect(await listProjects()).toHaveLength(2))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(await listProjects()).toHaveLength(2)
+})
+
+test('Close is unavailable while a song is rendering', async () => {
+  let finish!: (b: unknown) => void
+  h.renderSong.mockReturnValue(new Promise((r) => (finish = r)))
+  const { user } = await openProjects()
+  await user.click(screen.getByRole('button', { name: 'Export WAV' }))
+  expect(screen.getByRole('button', { name: 'Close projects' })).toBeDisabled()
+  await act(async () => finish(fakeBuffer))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close projects' })).toBeEnabled())
+})
+
+function onAPhone(share: (data: ShareData) => Promise<void>) {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse') }))
+  Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+  Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete (navigator as { canShare?: unknown }).canShare
+  delete (navigator as { share?: unknown }).share
+})
+
+test('on a phone the rendered file waits for a fresh tap, then goes to the share sheet', async () => {
+  const share = vi.fn(async (_data: ShareData) => {})
+  onAPhone(share)
+  const { user } = await openProjects()
+  await user.click(screen.getByRole('button', { name: 'Export WAV' }))
+  const save = await screen.findByRole('button', { name: 'Share or save Current.wav' })
+  expect(share).not.toHaveBeenCalled()
+  expect(downloads).toEqual([])
+  await user.click(save)
+  expect(share).toHaveBeenCalledTimes(1)
+  expect(share.mock.calls[0][0].files?.[0].name).toBe('Current.wav')
+  expect(downloads).toEqual([])
+})
+
+test('closing the share sheet is not an error; a refused share falls back to a download', async () => {
+  const share = vi.fn(async (_data: ShareData): Promise<void> => {
+    throw new DOMException('cancelled', 'AbortError')
+  })
+  onAPhone(share)
+  const { user } = await openProjects()
+  await user.click(screen.getByRole('button', { name: 'Export WAV' }))
+  const save = await screen.findByRole('button', { name: 'Share or save Current.wav' })
+  await user.click(save)
+  expect(downloads).toEqual([])
+  expect(screen.getByRole('status')).not.toHaveTextContent(/failed/i)
+  share.mockRejectedValue(new DOMException('no', 'NotAllowedError'))
+  await user.click(save)
+  await waitFor(() => expect(downloads).toEqual(['Current.wav']))
+})
+
+test('the copy of a project with a very long name still has a capped name', async () => {
+  const { user, rows } = await openProjects(createProject('x'.repeat(60)))
+  await user.click(await screen.findByRole('button', { name: /^Duplicate/ }))
+  await waitFor(() => expect(rows()).toHaveLength(2))
+  expect(rows().every((name) => (name ?? '').length <= 60)).toBe(true)
+})

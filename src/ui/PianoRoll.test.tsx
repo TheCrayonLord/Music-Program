@@ -255,3 +255,11 @@ test('a length that is not one of the choices leaves none chosen but the group s
   expect(radios.some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false)
   expect(radios[0]).toHaveAttribute('tabindex', '0')
 })
+
+test('an empty piano roll shows a hint, which goes once there is a note', async () => {
+  const { grid } = await openBass()
+  expect(screen.getByText(/tap the grid to add a note/i)).toBeInTheDocument()
+  down(grid, 33, 25)
+  up(grid, 33, 25)
+  expect(screen.queryByText(/tap the grid to add a note/i)).not.toBeInTheDocument()
+})

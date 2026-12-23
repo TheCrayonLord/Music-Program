@@ -77,6 +77,9 @@ export function DrumEditor() {
   const pos = useStepPosition()
   const playStep = pos && pos.patternId === pattern.id ? pos.step : -1
   const patternId = pattern.id
+  const hasHits = Object.values(pattern.drumHits[trackId] ?? {}).some((hits) =>
+    hits?.slice(0, pattern.lengthSteps).some(Boolean),
+  )
 
   // A mouse drag paints every cell it crosses with what the first cell was given.
   const paint = useRef<{ level: 0 | Strength; key: string } | null>(null)
@@ -165,6 +168,11 @@ export function DrumEditor() {
         <StrengthPicker />
         <PartTools patternId={pattern.id} trackId={trackId} />
       </div>
+      {!hasHits && (
+        <p className="hint">
+          Tap a square to add a hit. Choose a dot size first for a soft or loud one.
+        </p>
+      )}
       <div className="drum-scroll">
         <div
           className="drum-grid"

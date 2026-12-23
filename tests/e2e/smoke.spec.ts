@@ -1,6 +1,23 @@
 import { statSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
+// Start from an empty project, not the first-launch demo beat.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+})
+
+test('the very first visit opens the demo beat, which plays', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
+  await expect(page.locator('.cell.on').first()).toBeVisible()
+  await expect(page.locator('.cell.on.soft').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.cell.playhead').first()).toBeVisible({ timeout: 2000 })
+  await context.close()
+})
+
 test('make a beat, reload, it is still there, export it', async ({ page }) => {
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(e.message))

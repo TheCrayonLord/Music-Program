@@ -210,6 +210,12 @@ export function PianoRoll() {
         </RadioGroup>
         <PartTools patternId={pattern.id} trackId={trackId} />
       </div>
+      {notes.length === 0 && (
+        <p className="hint">
+          Tap the grid to add a note. Drag a note to move it, drag its right end to stretch it,
+          tap it to remove it.
+        </p>
+      )}
       <div className="roll-scroll" ref={scroller}>
         <div className="roll-inner" style={{ height: ROLL_HEIGHT }}>
           <div className="keys">

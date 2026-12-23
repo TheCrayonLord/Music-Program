@@ -187,3 +187,10 @@ test('a copied drum part cannot be pasted into a synth track', async () => {
   await user.click(screen.getByRole('button', { name: 'Edit Bass' }))
   expect(screen.getByRole('button', { name: 'Paste' })).toBeDisabled()
 })
+
+test('an empty drum part shows a hint, which goes once there is a hit', async () => {
+  const { user } = renderApp()
+  expect(screen.getByText(/tap a square to add a hit/i)).toBeInTheDocument()
+  await user.click(cell('Kick', 0))
+  expect(screen.queryByText(/tap a square to add a hit/i)).not.toBeInTheDocument()
+})

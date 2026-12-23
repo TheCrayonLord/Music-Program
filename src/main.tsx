@@ -4,27 +4,10 @@ import { createEngine } from './audio/engine'
 import { createProject } from './model/project'
 import type { Project } from './model/types'
 import { createStore } from './state/store'
-import {
-  getLastProjectId,
-  listProjects,
-  loadProject,
-  saveProject,
-  setLastProjectId,
-} from './storage/db'
+import { initialProject } from './startup'
+import { saveProject, setLastProjectId } from './storage/db'
 import { App } from './ui/App'
 import './ui/styles.css'
-
-/** The project the user had open last, else their newest, else a fresh one. */
-async function initialProject(): Promise<Project> {
-  const lastId = getLastProjectId()
-  const last = lastId ? await loadProject(lastId) : null
-  if (last) return last
-  for (const summary of await listProjects()) {
-    const project = await loadProject(summary.id)
-    if (project) return project
-  }
-  return createProject()
-}
 
 /** Storage that never answers must not leave a blank page. */
 async function initialProjectOrFresh(): Promise<Project> {

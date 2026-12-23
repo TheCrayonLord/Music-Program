@@ -1215,3 +1215,12 @@ button.primary {
   grid-template-columns: 1fr 1fr 1fr;
   gap: 8px;
 }
+
+.hint {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--muted, #9aa0ae);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-bottom: 1px solid var(--line);
+}

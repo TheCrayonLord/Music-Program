@@ -1,3 +1,180 @@
+import { useEffect, useState } from 'react'
+import { SYNTH_PRESETS } from '../audio/presets'
+import { removeTrack, updateTrack } from '../model/project'
+import {
+  ATTACK_MAX,
+  ATTACK_MIN,
+  CUTOFF_MAX,
+  CUTOFF_MIN,
+  DRUM_KITS_LIST,
+  RELEASE_MAX,
+  RELEASE_MIN,
+  SYNTH_PRESET_LIST,
+} from '../model/types'
+import type { DrumKit, SynthParams, SynthPreset, Track, Wave } from '../model/types'
+import { useStore, useStoreApi } from '../state/store'
+import { Knob } from './Knob'
+import { PRESET_LABELS } from './labels'
+
+const WAVES: { value: Wave; label: string }[] = [
+  { value: 'sine', label: 'Sine (soft)' },
+  { value: 'triangle', label: 'Triangle (mellow)' },
+  { value: 'sawtooth', label: 'Saw (bright)' },
+  { value: 'square', label: 'Square (hollow)' },
+]
+
+const seconds = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(1)} s`)
+const percent = (v: number) => `${Math.round(v * 100)}%`
+const hertz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`)
+
+function NameField({ track }: { track: Track }) {
+  const store = useStoreApi()
+  const [text, setText] = useState(track.name)
+  useEffect(() => setText(track.name), [track.id, track.name])
+  const commit = () => {
+    store.edit((p) => updateTrack(p, track.id, { name: text.trim() }))
+    setText(store.getState().project.tracks.find((t) => t.id === track.id)?.name ?? '')
+  }
+  return (
+    <input
+      className="name-field"
+      type="text"
+      aria-label="Track name"
+      maxLength={40}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+      }}
+    />
+  )
+}
+
 export function TrackSettings() {
-  return null
+  const store = useStoreApi()
+  const track = useStore(
+    (s) => s.project.tracks.find((t) => t.id === s.ui.trackId) ?? s.project.tracks[0],
+  )
+  const canDelete = useStore((s) => s.project.tracks.length > 1)
+  const presets: readonly (DrumKit | SynthPreset)[] =
+    track.kind === 'drums' ? DRUM_KITS_LIST : SYNTH_PRESET_LIST
+
+  const patch = (change: Partial<Omit<Track, 'id' | 'kind'>>, mergeKey?: string) =>
+    store.edit((p) => updateTrack(p, track.id, change), mergeKey && `${mergeKey}:${track.id}`)
+
+  const setParam = (change: Partial<SynthParams>, key: string) => {
+    if (track.params) patch({ params: { ...track.params, ...change } }, key)
+  }
+
+  const choosePreset = (preset: DrumKit | SynthPreset) => {
+    if (track.kind === 'synth') {
+      // A synth preset is a starting point: it resets the sound knobs below.
+      patch({ preset, params: { ...SYNTH_PRESETS[preset as SynthPreset] } })
+    } else {
+      patch({ preset })
+    }
+  }
+
+  const remove = () => {
+    if (!window.confirm(`Delete "${track.name}" and everything it plays in every pattern?`)) return
+    store.edit((p) => removeTrack(p, track.id))
+    store.setUi({ screen: 'main' })
+  }
+
+  return (
+    <div className="track-settings">
+      <div className="settings-head">
+        <NameField track={track} />
+        <button onClick={() => store.setUi({ screen: 'main' })}>Done</button>
+      </div>
+
+      <h3 id="sound-heading">{track.kind === 'drums' ? 'Kit' : 'Sound'}</h3>
+      <div className="preset-grid" role="radiogroup" aria-labelledby="sound-heading">
+        {presets.map((preset) => (
+          <button
+            key={preset}
+            role="radio"
+            aria-checked={track.preset === preset}
+            className={track.preset === preset ? 'on' : ''}
+            onClick={() => choosePreset(preset)}
+          >
+            {PRESET_LABELS[preset]}
+          </button>
+        ))}
+      </div>
+
+      {track.params && (
+        <>
+          <label className="knob">
+            <span className="knob-label">Wave</span>
+            <select
+              aria-label="Wave"
+              value={track.params.wave}
+              onChange={(e) => setParam({ wave: e.target.value as Wave }, 'wave')}
+            >
+              {WAVES.map((w) => (
+                <option key={w.value} value={w.value}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Knob
+            label="Cutoff"
+            log
+            min={CUTOFF_MIN}
+            max={CUTOFF_MAX}
+            value={track.params.cutoff}
+            format={hertz}
+            onChange={(cutoff) => setParam({ cutoff }, 'cutoff')}
+          />
+          <Knob
+            label="Attack"
+            min={ATTACK_MIN}
+            max={ATTACK_MAX}
+            step={0.001}
+            value={track.params.attack}
+            format={seconds}
+            onChange={(attack) => setParam({ attack }, 'attack')}
+          />
+          <Knob
+            label="Release"
+            min={RELEASE_MIN}
+            max={RELEASE_MAX}
+            step={0.01}
+            value={track.params.release}
+            format={seconds}
+            onChange={(release) => setParam({ release }, 'release')}
+          />
+        </>
+      )}
+
+      <h3>Effects</h3>
+      <Knob
+        label="Reverb"
+        min={0}
+        max={1}
+        step={0.01}
+        value={track.reverbSend}
+        format={percent}
+        onChange={(reverbSend) => patch({ reverbSend }, 'reverb')}
+      />
+      <Knob
+        label="Delay"
+        min={0}
+        max={1}
+        step={0.01}
+        value={track.delaySend}
+        format={percent}
+        onChange={(delaySend) => patch({ delaySend }, 'delay')}
+      />
+
+      {canDelete && (
+        <button className="danger" onClick={remove}>
+          Delete track
+        </button>
+      )}
+    </div>
+  )
 }

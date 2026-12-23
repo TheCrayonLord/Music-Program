@@ -1,0 +1,87 @@
+import { fireEvent, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { SYNTH_PRESETS } from '../audio/presets'
+import { renderApp } from './test-utils'
+
+afterEach(() => vi.restoreAllMocks())
+
+async function openSettings(name: 'Drums' | 'Bass') {
+  const ctx = renderApp()
+  await ctx.user.click(screen.getByRole('button', { name: `${name} settings` }))
+  const track = () => ctx.store.getState().project.tracks.find((t) => t.name === name || t.id === id)!
+  const id = ctx.store.getState().project.tracks.find((t) => t.name === name)!.id
+  return { ...ctx, track, id }
+}
+
+test('choosing preset pad sets the preset and its sound settings', async () => {
+  const { user, track } = await openSettings('Bass')
+  await user.click(screen.getByRole('radio', { name: 'Pad' }))
+  expect(track().preset).toBe('pad')
+  expect(track().params).toEqual(SYNTH_PRESETS.pad)
+  expect(track().params).not.toBe(SYNTH_PRESETS.pad)
+  expect(screen.getByRole('radio', { name: 'Pad' })).toBeChecked()
+})
+
+test('drum tracks offer kits and no synth controls', async () => {
+  const { user, track } = await openSettings('Drums')
+  expect(screen.queryByRole('radio', { name: 'Pad' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('slider', { name: 'Cutoff' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '808 kit' }))
+  expect(track().preset).toBe('808')
+})
+
+test('moving the reverb and delay knobs updates the sends', async () => {
+  const { track } = await openSettings('Bass')
+  fireEvent.change(screen.getByRole('slider', { name: 'Reverb' }), { target: { value: '0.4' } })
+  fireEvent.change(screen.getByRole('slider', { name: 'Delay' }), { target: { value: '0.25' } })
+  expect(track().reverbSend).toBeCloseTo(0.4)
+  expect(track().delaySend).toBeCloseTo(0.25)
+})
+
+test('sound knobs and wave change the synth settings within range', async () => {
+  const { user, track } = await openSettings('Bass')
+  fireEvent.change(screen.getByRole('slider', { name: 'Cutoff' }), { target: { value: '1' } })
+  expect(track().params!.cutoff).toBeCloseTo(10000)
+  fireEvent.change(screen.getByRole('slider', { name: 'Cutoff' }), { target: { value: '0' } })
+  expect(track().params!.cutoff).toBeCloseTo(100)
+  fireEvent.change(screen.getByRole('slider', { name: 'Attack' }), { target: { value: '0.5' } })
+  expect(track().params!.attack).toBeCloseTo(0.5)
+  fireEvent.change(screen.getByRole('slider', { name: 'Release' }), { target: { value: '2' } })
+  expect(track().params!.release).toBeCloseTo(2)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Wave' }), 'square')
+  expect(track().params!.wave).toBe('square')
+})
+
+test('renaming commits on Enter and ignores an empty name', async () => {
+  const { user, track } = await openSettings('Bass')
+  const name = screen.getByRole('textbox', { name: 'Track name' })
+  await user.clear(name)
+  await user.type(name, 'Sub{Enter}')
+  expect(track().name).toBe('Sub')
+  await user.clear(name)
+  await user.tab()
+  expect(track().name).toBe('Sub')
+  expect(name).toHaveValue('Sub')
+})
+
+test('delete asks first, removes the track and closes the panel', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const { user, store, id } = await openSettings('Bass')
+  await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  expect(confirm).toHaveBeenCalled()
+  expect(store.getState().project.tracks).toHaveLength(2)
+  confirm.mockReturnValue(true)
+  await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  expect(store.getState().project.tracks.map((t) => t.id)).not.toContain(id)
+  expect(store.getState().ui.screen).toBe('main')
+})
+
+test('delete is absent with one track, and Done closes the panel', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const { user, store } = await openSettings('Bass')
+  await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  await user.click(screen.getByRole('button', { name: 'Drums settings' }))
+  expect(screen.queryByRole('button', { name: 'Delete track' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  expect(store.getState().ui.screen).toBe('main')
+})

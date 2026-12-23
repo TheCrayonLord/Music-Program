@@ -102,3 +102,68 @@ test('in song mode the playing block is highlighted', async () => {
   act(() => emitStep(null))
   expect(blocks()[1]).not.toHaveClass('playing')
 })
+
+// --- review fixes ---
+
+import { fireEvent } from '@testing-library/react'
+import { setArrangement } from '../model/project'
+
+function aba() {
+  const p = addPattern(createProject())
+  const [a, b] = p.patterns.map((x) => x.id)
+  return { project: setArrangement(p, [a, b, a]), a, b }
+}
+
+test('with one pattern in two slots, move and remove act on the slot that was tapped', async () => {
+  const { project, a, b } = aba()
+  const { user, store } = renderApp(project)
+  await user.click(blocks()[2])
+  expect(blocks()[2]).toHaveAttribute('aria-pressed', 'true')
+  expect(blocks()[0]).toHaveAttribute('aria-pressed', 'false')
+  await user.click(screen.getByRole('button', { name: 'Move earlier' }))
+  expect(store.getState().project.arrangement).toEqual([a, a, b])
+  expect(blocks()[1]).toHaveAttribute('aria-pressed', 'true')
+  await user.click(screen.getByRole('button', { name: 'Remove from song' }))
+  expect(store.getState().project.arrangement).toEqual([a, b])
+})
+
+test('menus close on Escape, on a tap elsewhere, and when another block is chosen', async () => {
+  const { user } = renderApp(addPattern(createProject()))
+  const optionsOpen = () => screen.queryByRole('menuitem', { name: 'Rename pattern' })
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  expect(optionsOpen()).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(optionsOpen()).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Play' }))
+  expect(optionsOpen()).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  await user.click(blocks()[1])
+  expect(optionsOpen()).not.toBeInTheDocument()
+})
+
+test('after deleting a pattern, a block that is in the song is selected', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  let p = addPattern(addPattern(createProject()))
+  const [first, second, third] = p.patterns.map((x) => x.id)
+  p = setArrangement(p, [second, third]) // the first pattern exists but is not in the song
+  const { user, store } = renderApp(p)
+  await user.click(blocks()[1])
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete pattern' }))
+  expect(store.getState().project.patterns.map((x) => x.id)).toEqual([first, second])
+  expect(store.getState().ui.patternId).toBe(second)
+  expect(blocks()[0]).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('declining the confirm or cancelling the prompt changes nothing', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(false)
+  vi.spyOn(window, 'prompt').mockReturnValue(null)
+  const { user, store } = renderApp(addPattern(createProject()))
+  const before = store.getState().project
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete pattern' }))
+  await user.click(screen.getByRole('button', { name: 'Pattern options' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Rename pattern' }))
+  expect(store.getState().project).toBe(before)
+})

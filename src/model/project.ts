@@ -215,7 +215,7 @@ export function setSwing(p: Project, swing: number): Project {
 }
 
 export function renameProject(p: Project, name: string): Project {
-  const next = name.trim() || 'Untitled'
+  const next = name.trim().slice(0, 60) || 'Untitled'
   return next === p.name ? p : { ...p, name: next }
 }
 
@@ -403,7 +403,7 @@ export function duplicatePattern(p: Project, patternId: string): Project {
 }
 
 export function renamePattern(p: Project, patternId: string, name: string): Project {
-  const next = name.trim()
+  const next = name.trim().slice(0, 40)
   if (!next) return p
   return mapPattern(p, patternId, (pat) => (pat.name === next ? pat : { ...pat, name: next }))
 }

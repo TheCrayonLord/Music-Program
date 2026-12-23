@@ -30,6 +30,13 @@ interface Gesture {
   target: { note: Note; edge: boolean } | null
 }
 
+/** Owns the step subscription, so a tick re-renders this one element and not the whole roll. */
+function Playhead({ patternId }: { patternId: string }) {
+  const pos = useStepPosition()
+  if (!pos || pos.patternId !== patternId) return null
+  return <div className="roll-playhead" style={{ left: `${pos.step * STEP_W}px` }} />
+}
+
 const PITCHES = Array.from({ length: PITCH_MAX - PITCH_MIN + 1 }, (_, i) => PITCH_MAX - i)
 const EMPTY: Note[] = []
 
@@ -37,12 +44,12 @@ export function PianoRoll() {
   const store = useStoreApi()
   const { engine } = usePlayback()
   const trackId = useStore((s) => s.ui.trackId)
-  const preset = useStore((s) => s.project.tracks.find((t) => t.id === s.ui.trackId)?.preset)
+  const isBass = useStore(
+    (s) => s.project.tracks.find((t) => t.id === s.ui.trackId)?.preset === 'bass',
+  )
   const pattern = useStore(
     (s) => s.project.patterns.find((p) => p.id === s.ui.patternId) ?? s.project.patterns[0],
   )
-  const pos = useStepPosition()
-  const playStep = pos && pos.patternId === pattern.id ? pos.step : -1
   const steps = pattern.lengthSteps
   const notes = (pattern.notes[trackId] ?? EMPTY).filter((n) => n.step < steps)
 
@@ -56,9 +63,9 @@ export function PianoRoll() {
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const centre = preset === 'bass' ? 36 : 48
+    const centre = isBass ? 36 : 48
     el.scrollTop = (PITCH_MAX - centre) * ROW_H + ROW_H / 2 - el.clientHeight / 2
-  }, [trackId, preset])
+  }, [trackId, isBass])
 
   const local = (e: React.PointerEvent) => {
     const box = grid.current!.getBoundingClientRect()
@@ -70,27 +77,33 @@ export function PianoRoll() {
     const { note, edge } = g.target!
     const dSteps = Math.round((x - g.startX) / STEP_W)
     if (edge) {
-      const lengthSteps = Math.min(steps - note.step, Math.max(1, note.lengthSteps + dSteps))
-      return { ...note, lengthSteps }
+      // Resize from what is visible: a note may hang past the end of a shortened pattern.
+      const visible = Math.min(note.lengthSteps, steps - note.step)
+      return { ...note, lengthSteps: Math.min(steps - note.step, Math.max(1, visible + dSteps)) }
     }
     const dPitch = -Math.round((y - g.startY) / ROW_H)
-    const length = Math.min(note.lengthSteps, steps)
+    // A note that fits stays inside the pattern; one that already hangs over cannot go further.
+    const lastStep = Math.max(note.step, steps - note.lengthSteps)
     return {
       ...note,
-      lengthSteps: length,
-      step: Math.min(steps - length, Math.max(0, note.step + dSteps)),
+      step: Math.min(lastStep, Math.max(0, note.step + dSteps)),
       pitch: Math.min(PITCH_MAX, Math.max(PITCH_MIN, note.pitch + dPitch)),
     }
   }
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || gesture.current) return
+    if (e.button !== 0) return
+    const active = gesture.current
+    // A second finger must not hijack a drag. Anything else replaces a gesture whose release
+    // we never saw (a mouse let go outside the grid).
+    if (active && active.pointerId !== e.pointerId && e.pointerType === 'touch') return
     const { x, y } = local(e)
-    const target = hitNote(notes, x, y)
+    const target = hitNote(notes, x, y, steps)
     gesture.current = { pointerId: e.pointerId, startX: x, startY: y, moved: false, target }
-    // Keep receiving moves when a dragged note leaves the grid. (Drags on empty grid are
-    // left to the browser, which scrolls.)
-    if (target) grid.current?.setPointerCapture?.(e.pointerId)
+    setGhost(null)
+    // Keep receiving this pointer's events when it leaves the grid. Touches on empty grid are
+    // left uncaptured so the browser can turn them into a scroll.
+    if (target || e.pointerType !== 'touch') grid.current?.setPointerCapture?.(e.pointerId)
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -172,6 +185,7 @@ export function PianoRoll() {
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerCancel}
+            onLostPointerCapture={onPointerCancel}
           >
             {PITCHES.filter(isBlackKey).map((pitch) => (
               <div
@@ -187,6 +201,7 @@ export function PianoRoll() {
                 <div
                   key={note.id}
                   className={ghost?.id === note.id ? 'note dragging' : 'note'}
+                  role="img"
                   aria-label={`${pitchName(shown.pitch)} at step ${shown.step + 1}`}
                   style={{
                     left: `${r.x}px`,
@@ -197,9 +212,7 @@ export function PianoRoll() {
                 />
               )
             })}
-            {playStep >= 0 && (
-              <div className="roll-playhead" style={{ left: `${playStep * STEP_W}px` }} />
-            )}
+            <Playhead patternId={pattern.id} />
           </div>
         </div>
       </div>

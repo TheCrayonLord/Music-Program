@@ -590,6 +590,8 @@ ul {
   background-color: #1a1c24;
   /* Drags on empty grid scroll the roll; notes opt out below so they can be dragged. */
   touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   cursor: crosshair;
 }
 
@@ -780,6 +782,7 @@ button.danger {
   flex-direction: column;
   gap: 4px;
   min-width: 200px;
+  max-width: calc(100vw - 16px);
   max-height: 60vh;
   overflow: auto;
   padding: 6px;
@@ -839,4 +842,98 @@ button.danger {
   .block-tools button {
     min-width: 40px;
   }
+}
+
+/* ---------- projects ---------- */
+
+.projects {
+  grid-row: 3 / 5;
+  grid-column: 1;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.projects-head h2 {
+  font-size: 1.2rem;
+}
+
+.projects-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.projects-status {
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.project-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+}
+
+.project-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 6px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.project-rows li.open {
+  border-color: var(--accent);
+}
+
+.project-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+
+.project-title {
+  max-width: 100%;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-when {
+  color: var(--dim);
+  font-size: 0.75rem;
+}
+
+.project-rows li > button:not(.project-open) {
+  padding: 0;
 }

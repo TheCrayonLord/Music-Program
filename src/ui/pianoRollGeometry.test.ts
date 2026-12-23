@@ -39,3 +39,10 @@ test('the topmost (last drawn) note wins when notes overlap', () => {
   const over: Note = { ...note, id: 'b', step: 2, lengthSteps: 2 }
   expect(hitNote([under, over], 70, 10)?.note.id).toBe('b')
 })
+
+test('with a pattern length, a note is only as wide as the part inside the pattern', () => {
+  const hanging: Note = { ...note, step: 14, lengthSteps: 8 }
+  expect(hitNote([hanging], 508, 10, 16)).toEqual({ note: hanging, edge: true })
+  expect(hitNote([hanging], 520, 10, 16)).toBeNull()
+  expect(hitNote([hanging], 520, 10)).toEqual({ note: hanging, edge: false })
+})

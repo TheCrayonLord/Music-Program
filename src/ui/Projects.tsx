@@ -1,3 +1,193 @@
+import { useCallback, useEffect, useState } from 'react'
+import { exportWav } from '../audio/exportFile'
+import { createProject, newId, renameProject } from '../model/project'
+import type { Project } from '../model/types'
+import { useStore, useStoreApi } from '../state/store'
+import { deleteProject, listProjects, loadProject, saveProject } from '../storage/db'
+import type { ProjectSummary } from '../storage/db'
+import { usePlayback } from './playback'
+
+function when(timestamp: number): string {
+  return new Date(timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
 export function Projects() {
-  return null
+  const store = useStoreApi()
+  const current = useStore((s) => s.project)
+  const { stop, busy, setBusy } = usePlayback()
+  const [saved, setSaved] = useState<ProjectSummary[] | null>(null)
+  const [status, setStatus] = useState('')
+
+  const refresh = useCallback(async () => {
+    await store.flush()
+    let list = await listProjects()
+    const open = store.getState().project
+    if (!list.some((p) => p.id === open.id)) {
+      // A project that has never been edited has never been saved; store it now so that
+      // leaving it, duplicating it or reloading the page all find it.
+      await saveProject(open).catch(() => {})
+      list = await listProjects()
+    }
+    setSaved(list)
+  }, [store])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  // The open project is always listed, even before its first save reaches storage.
+  const rows: ProjectSummary[] = [
+    { id: current.id, name: current.name, updatedAt: current.updatedAt },
+    ...(saved ?? []).filter((p) => p.id !== current.id),
+  ].sort((a, b) => b.updatedAt - a.updatedAt)
+
+  const close = () => store.setUi({ screen: 'main' })
+
+  /** Saves the open project before leaving it; asks before abandoning work that cannot be saved. */
+  const leaveCurrent = async (): Promise<boolean> => {
+    stop()
+    if (await store.flush()) return true
+    return window.confirm(
+      "This project couldn't be saved on this device. Leave it anyway and lose the unsaved changes?",
+    )
+  }
+
+  const open = async (id: string) => {
+    if (id === current.id) return close()
+    const project = await loadProject(id)
+    if (!project) {
+      setStatus('That project is no longer on this device.')
+      return refresh()
+    }
+    if (!(await leaveCurrent())) return
+    store.open(project)
+    close()
+  }
+
+  const createNew = async () => {
+    if (!(await leaveCurrent())) return
+    const project = createProject()
+    store.open(project)
+    // Store it straight away so it shows up in the list even before the first edit.
+    await saveProject(project).catch(() => {})
+    close()
+  }
+
+  const rename = async (row: ProjectSummary) => {
+    const name = window.prompt('Project name', row.name)
+    if (name === null) return
+    if (row.id === current.id) {
+      store.edit((p) => renameProject(p, name))
+    } else {
+      const project = await loadProject(row.id)
+      if (project) await saveProject(renameProject(project, name)).catch(() => {})
+    }
+    await refresh()
+  }
+
+  const duplicate = async (row: ProjectSummary) => {
+    const source = row.id === current.id ? current : await loadProject(row.id)
+    if (!source) return refresh()
+    const copy: Project = {
+      ...structuredClone(source),
+      id: newId(),
+      name: `${source.name} copy`,
+      updatedAt: Date.now(),
+    }
+    try {
+      await saveProject(copy)
+    } catch {
+      setStatus("Couldn't save the copy on this device.")
+    }
+    await refresh()
+  }
+
+  const remove = async (row: ProjectSummary) => {
+    if (!window.confirm(`Delete "${row.name}"? This cannot be undone.`)) return
+    if (row.id === current.id) {
+      stop()
+      // Switch away first so a pending autosave cannot write the deleted project back.
+      const others = (await listProjects()).filter((p) => p.id !== row.id)
+      let next: Project | null = null
+      for (const other of others) {
+        next = await loadProject(other.id)
+        if (next) break
+      }
+      store.open(next ?? createProject())
+    }
+    await deleteProject(row.id).catch(() => setStatus("Couldn't delete that project."))
+    await refresh()
+  }
+
+  const runExport = async () => {
+    stop()
+    setBusy(true)
+    setStatus('')
+    try {
+      await exportWav(store.getState().project)
+      setStatus('Exported.')
+    } catch (err) {
+      setStatus(`Export failed: ${err instanceof Error ? err.message : 'unknown error'}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="projects" aria-label="Projects">
+      <div className="projects-head">
+        <h2>Projects</h2>
+        <button aria-label="Close projects" onClick={close}>
+          ✕
+        </button>
+      </div>
+      <div className="projects-actions">
+        <button className="primary" disabled={busy} onClick={() => void runExport()}>
+          {busy ? 'Rendering…' : 'Export WAV'}
+        </button>
+        <button disabled={busy} onClick={() => void createNew()}>
+          New project
+        </button>
+      </div>
+      <p className="projects-status" role="status">
+        {status}
+      </p>
+      <ul className="project-rows" aria-label="Saved projects">
+        {rows.map((row) => (
+          <li key={row.id} data-name={row.name} className={row.id === current.id ? 'open' : ''}>
+            <button
+              className="project-open"
+              aria-label={`Open ${row.name}`}
+              disabled={busy}
+              onClick={() => void open(row.id)}
+            >
+              <span className="project-title">{row.name}</span>
+              <span className="project-when">
+                {row.id === current.id ? 'Open now · ' : ''}
+                {when(row.updatedAt)}
+              </span>
+            </button>
+            <button aria-label={`Rename ${row.name}`} disabled={busy} onClick={() => void rename(row)}>
+              ✎
+            </button>
+            <button
+              aria-label={`Duplicate ${row.name}`}
+              disabled={busy}
+              onClick={() => void duplicate(row)}
+            >
+              ⧉
+            </button>
+            <button
+              className="danger"
+              aria-label={`Delete ${row.name}`}
+              disabled={busy}
+              onClick={() => void remove(row)}
+            >
+              🗑
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }

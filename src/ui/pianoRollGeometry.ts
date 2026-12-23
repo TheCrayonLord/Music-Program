@@ -23,17 +23,20 @@ export function noteRect(n: Note): { x: number; y: number; w: number; h: number 
 
 /**
  * The note under a point, topmost first. `edge` is true on the note's right end (the resize
- * handle): the last 10 px, or the last third of a note too short to spare 10.
+ * handle): the last 10 px, or the last third of a note too short to spare 10. With `steps`
+ * (the pattern length), only the part of a note inside the pattern counts.
  */
 export function hitNote(
   notes: Note[],
   x: number,
   y: number,
+  steps: number = MAX_STEPS,
 ): { note: Note; edge: boolean } | null {
   for (let i = notes.length - 1; i >= 0; i--) {
     const r = noteRect(notes[i])
-    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
-      return { note: notes[i], edge: x >= r.x + r.w - Math.min(10, r.w / 3) }
+    const w = Math.min(r.w, steps * STEP_W - r.x)
+    if (x >= r.x && x < r.x + w && y >= r.y && y < r.y + r.h) {
+      return { note: notes[i], edge: x >= r.x + w - Math.min(10, w / 3) }
     }
   }
   return null

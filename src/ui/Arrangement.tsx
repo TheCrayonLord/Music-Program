@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addPattern,
   duplicatePattern,
@@ -29,11 +29,30 @@ export function Arrangement() {
     if (slot !== selected) setSlot(selected)
   }, [slot, selected])
 
+  // An open menu closes on Escape or a press anywhere outside the strip.
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (menu === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null)
+    }
+    const onPress = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setMenu(null)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPress)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPress)
+    }
+  }, [menu])
+
   const current = patterns.find((p) => p.id === patternId) ?? patterns[0]
   const colorOf = (id: string) =>
     TRACK_COLORS[Math.max(0, patterns.findIndex((p) => p.id === id)) % TRACK_COLORS.length]
 
   const select = (index: number) => {
+    setMenu(null)
     setSlot(index)
     store.setUi({ patternId: arrangement[index] })
   }
@@ -77,10 +96,15 @@ export function Arrangement() {
       return
     }
     store.edit((p) => removePattern(p, current.id))
+    // Land on a block that is in the song, not on a pattern the song no longer shows.
+    const next = store.getState().project.arrangement
+    const to = Math.min(Math.max(selected, 0), next.length - 1)
+    setSlot(to)
+    store.setUi({ patternId: next[to] })
   }
 
   return (
-    <section className="arrangement" role="region" aria-label="Song arrangement">
+    <section ref={root} className="arrangement" role="region" aria-label="Song arrangement">
       <div className="blocks">
         {arrangement.map((id, i) => {
           const pattern = patterns.find((p) => p.id === id)
@@ -120,6 +144,7 @@ export function Arrangement() {
         )}
         <button
           aria-label="Pattern options"
+          aria-haspopup="menu"
           aria-expanded={menu === 'options'}
           onClick={() => setMenu(menu === 'options' ? null : 'options')}
         >
@@ -128,6 +153,7 @@ export function Arrangement() {
         <button
           className="add-block"
           aria-label="Add to song"
+          aria-haspopup="menu"
           aria-expanded={menu === 'add'}
           onClick={() => setMenu(menu === 'add' ? null : 'add')}
         >

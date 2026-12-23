@@ -131,3 +131,46 @@ test('the playhead is shown on the playing step of this pattern', async () => {
   act(() => emitStep({ index: 0, patternId: store.getState().project.patterns[0].id, step: 3 }))
   expect(grid.querySelector<HTMLElement>('.roll-playhead')!.style.left).toBe('96px')
 })
+
+// --- review fixes ---
+
+test('a press released outside the grid does not jam or misplace the next tap', async () => {
+  const { grid, notes } = await openBass()
+  down(grid, 33, 25) // the release happens over the toolbar and never reaches the grid
+  down(grid, 65, 49)
+  up(grid, 65, 49)
+  expect(notes()).toHaveLength(1)
+  expect(notes()[0]).toMatchObject({ step: 2, pitch: 94 })
+})
+
+test('a second finger does not take over a drag in progress', async () => {
+  const { grid, notes } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+  down(grid, 40, 30)
+  move(grid, 104, 30)
+  fireEvent.pointerDown(grid, { pointerId: 2, pointerType: 'touch', button: 0, clientX: 300, clientY: 300 })
+  fireEvent.pointerUp(grid, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 300 })
+  up(grid, 104, 30)
+  expect(notes()).toHaveLength(1)
+  expect(notes()[0]).toMatchObject({ step: 3, pitch: 95 })
+})
+
+test('a right-click does nothing', async () => {
+  const { grid, notes } = await openBass()
+  fireEvent.pointerDown(grid, { pointerId: 1, button: 2, clientX: 33, clientY: 25 })
+  up(grid, 33, 25)
+  expect(notes()).toEqual([])
+})
+
+test('a note hanging past the end of a shortened pattern keeps its place and can be resized', async () => {
+  const { grid, notes } = await openBass(withNote({ step: 14, lengthSteps: 8, pitch: 95, velocity: 0.8 }))
+  // Drag straight up one row: it must not jump left.
+  down(grid, 460, 30)
+  move(grid, 460, 6)
+  up(grid, 460, 6)
+  expect(notes()[0]).toMatchObject({ step: 14, pitch: 96 })
+  // Its visible right end (the pattern's end) is the resize handle.
+  down(grid, 508, 6)
+  move(grid, 476, 6)
+  up(grid, 476, 6)
+  expect(notes()[0]).toMatchObject({ step: 14, lengthSteps: 1 })
+})

@@ -937,3 +937,111 @@ button.primary {
 .project-rows li > button:not(.project-open) {
   padding: 0;
 }
+
+/* ---------- one accent colour per area ----------
+   Every area keeps the same dark surfaces and takes its own accent, so you can tell at a
+   glance which part of the app a control belongs to. Buttons, sliders, focus rings and
+   "on" states all read --accent, so re-pointing it here recolours the whole area. */
+
+.transport {
+  --accent: #ff8a3d; /* orange: playback and tempo */
+}
+
+.pane.tracks {
+  --accent: #4cc9f0; /* cyan: track list */
+}
+
+.picker {
+  --accent: #5eead4; /* teal: add-track picker */
+}
+
+.drum-editor {
+  --accent: #ff6b8b; /* coral: drum grid */
+}
+
+.piano-roll {
+  --accent: #b388ff; /* violet: piano roll */
+}
+
+.pane.settings {
+  --accent: #7bd88f; /* green: track sound settings */
+}
+
+.arrangement {
+  --accent: #ffd166; /* yellow: song strip */
+}
+
+.menu.add-menu {
+  --accent: #5eead4; /* teal: add-to-song menu */
+}
+
+.menu.options-menu {
+  --accent: #a3b1ff; /* periwinkle: pattern options menu */
+}
+
+.projects {
+  --accent: #6ea8ff; /* blue: projects and export */
+}
+
+/* A thin accent line marks where each area begins. */
+.transport,
+.arrangement {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.editor-tools,
+.settings-head,
+.projects-head {
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.settings-head,
+.projects-head {
+  padding-bottom: 10px;
+}
+
+.track-settings h3,
+.projects-head h2 {
+  color: var(--accent);
+}
+
+.picker,
+.menu {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+
+.picker {
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: 12px;
+}
+
+.picker button:hover:not(:disabled),
+.menu button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border-color: var(--accent);
+}
+
+.menu {
+  border-top: 3px solid var(--accent);
+}
+
+.add-track-button:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.project-rows li.open {
+  border-color: var(--accent);
+}
+
+/* Notes take the piano roll's accent instead of fixed orange edges. */
+.note {
+  border-color: color-mix(in srgb, var(--accent) 60%, #fff);
+  border-right-color: color-mix(in srgb, var(--accent) 35%, #fff);
+}
+
+/* Each track's volume slider keeps that track's own colour. */
+.track input.track-volume {
+  accent-color: var(--track);
+}

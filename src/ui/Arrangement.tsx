@@ -161,7 +161,7 @@ export function Arrangement() {
         </button>
       </div>
       {menu === 'add' && (
-        <div className="menu" role="menu">
+        <div className="menu add-menu" role="menu">
           <button role="menuitem" onClick={() => append((p) => addPattern(p))}>
             New pattern
           </button>
@@ -183,7 +183,7 @@ export function Arrangement() {
         </div>
       )}
       {menu === 'options' && (
-        <div className="menu" role="menu">
+        <div className="menu options-menu" role="menu">
           <button role="menuitem" onClick={rename}>
             Rename pattern
           </button>

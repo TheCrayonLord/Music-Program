@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { PlayMode } from '../audio/engine'
-import type { Project, Strength } from '../model/types'
+import type { Part, Project, Strength } from '../model/types'
 
 export interface UiState {
   patternId: string
@@ -11,6 +11,8 @@ export interface UiState {
   strength: Strength
   /** Length in steps given to new notes in the piano roll. */
   noteLength: number
+  /** The part last copied with Copy, waiting to be pasted. */
+  clipboard: Part | null
   mode: PlayMode
   screen: 'main' | 'editor' | 'settings' | 'projects'
 }
@@ -65,6 +67,7 @@ export function createStore(
     slot: 0,
     strength: 2,
     noteLength: 1,
+    clipboard: null,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,
     mode: 'pattern',

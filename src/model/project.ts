@@ -21,6 +21,7 @@ import type {
   DrumVoice,
   Note,
   Pattern,
+  Part,
   PatternLength,
   Strength,
   Project,
@@ -480,6 +481,78 @@ export function clearPatternTrack(p: Project, patternId: string, trackId: string
     const { [trackId]: _notes, ...notes } = pat.notes
     return withoutLevels({ ...pat, drumHits, notes }, trackId)
   })
+}
+
+/** A copy of what a track plays in a pattern, or null if either does not exist. */
+export function getPart(p: Project, patternId: string, trackId: string): Part | null {
+  const pat = p.patterns.find((x) => x.id === patternId)
+  const track = findTrack(p, trackId)
+  if (!pat || !track) return null
+  if (track.kind === 'drums') {
+    return structuredClone({
+      kind: 'drums',
+      hits: pat.drumHits[trackId] ?? {},
+      levels: pat.hitLevels?.[trackId] ?? {},
+    })
+  }
+  return {
+    kind: 'synth',
+    notes: (pat.notes[trackId] ?? []).map(({ id: _id, ...note }) => note),
+  }
+}
+
+/** Replaces what a track plays in a pattern with a copied part of the same kind. */
+export function pastePart(p: Project, patternId: string, trackId: string, part: Part): Project {
+  const track = findTrack(p, trackId)
+  if (!track || track.kind !== part.kind) return p
+  return mapPattern(p, patternId, (pat) => {
+    if (part.kind === 'drums') {
+      const copy = structuredClone(part)
+      return {
+        ...pat,
+        drumHits: { ...pat.drumHits, [trackId]: copy.hits },
+        hitLevels: { ...pat.hitLevels, [trackId]: copy.levels },
+      }
+    }
+    const notes = part.notes.filter(noteIsFinite).map((n) => cleanNote({ ...n, id: newId() }))
+    return { ...pat, notes: { ...pat.notes, [trackId]: notes } }
+  })
+}
+
+/** Adds a copy of a track, with its sound and everything it plays, right after it. */
+export function duplicateTrack(p: Project, trackId: string): Project {
+  const at = p.tracks.findIndex((t) => t.id === trackId)
+  if (at < 0 || p.tracks.length >= MAX_TRACKS) return p
+  const source = p.tracks[at]
+  const copy: Track = {
+    ...structuredClone(source),
+    id: newId(),
+    name: `${source.name.slice(0, 35)} copy`,
+  }
+  let next: Project = {
+    ...p,
+    tracks: [...p.tracks.slice(0, at + 1), copy, ...p.tracks.slice(at + 1)],
+  }
+  for (const pat of p.patterns) {
+    const part = getPart(p, pat.id, trackId)
+    const empty =
+      !part ||
+      (part.kind === 'synth'
+        ? part.notes.length === 0
+        : !Object.values(part.hits).some((hits) => hits?.some(Boolean)))
+    if (!empty) next = pastePart(next, pat.id, copy.id, part)
+  }
+  return next
+}
+
+/** Moves a track one place up (-1) or down (1) the list. */
+export function moveTrack(p: Project, trackId: string, by: -1 | 1): Project {
+  const at = p.tracks.findIndex((t) => t.id === trackId)
+  const to = at + by
+  if (at < 0 || to < 0 || to >= p.tracks.length) return p
+  const tracks = [...p.tracks]
+  ;[tracks[at], tracks[to]] = [tracks[to], tracks[at]]
+  return { ...p, tracks }
 }
 
 export function setArrangement(p: Project, arrangement: string[]): Project {

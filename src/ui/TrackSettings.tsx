@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SYNTH_PRESETS } from '../audio/presets'
-import { removeTrack, updateTrack } from '../model/project'
+import { duplicateTrack, moveTrack, removeTrack, updateTrack } from '../model/project'
 import {
   ATTACK_MAX,
   ATTACK_MIN,
@@ -8,6 +8,7 @@ import {
   CUTOFF_MIN,
   DRUM_KITS_LIST,
   RELEASE_MAX,
+  MAX_TRACKS,
   RELEASE_MIN,
   SYNTH_PRESET_LIST,
 } from '../model/types'
@@ -69,6 +70,15 @@ export function TrackSettings() {
     (s) => s.project.tracks.find((t) => t.id === s.ui.trackId) ?? s.project.tracks[0],
   )
   const canDelete = useStore((s) => s.project.tracks.length > 1)
+  const count = useStore((s) => s.project.tracks.length)
+  const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
+
+  const duplicate = () => {
+    store.edit((p) => duplicateTrack(p, track.id))
+    const tracks = store.getState().project.tracks
+    const copy = tracks[tracks.findIndex((t) => t.id === track.id) + 1]
+    if (copy) store.setUi({ trackId: copy.id })
+  }
   const presets: readonly (DrumKit | SynthPreset)[] =
     track.kind === 'drums' ? DRUM_KITS_LIST : SYNTH_PRESET_LIST
 
@@ -178,6 +188,32 @@ export function TrackSettings() {
         format={percent}
         onChange={(delaySend) => patch({ delaySend }, 'delay')}
       />
+
+      <h3>Track</h3>
+      <div className="track-actions">
+        <button
+          aria-label="Move track up"
+          disabled={index <= 0}
+          onClick={() => store.edit((p) => moveTrack(p, track.id, -1))}
+        >
+          ▲ Up
+        </button>
+        <button
+          aria-label="Move track down"
+          disabled={index >= count - 1}
+          onClick={() => store.edit((p) => moveTrack(p, track.id, 1))}
+        >
+          ▼ Down
+        </button>
+        <button
+          aria-label="Duplicate track"
+          disabled={count >= MAX_TRACKS}
+          title={count >= MAX_TRACKS ? `A project can have ${MAX_TRACKS} tracks` : undefined}
+          onClick={duplicate}
+        >
+          Duplicate
+        </button>
+      </div>
 
       {canDelete && (
         <button className="danger" onClick={remove}>

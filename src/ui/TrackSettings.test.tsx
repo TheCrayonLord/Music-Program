@@ -109,3 +109,22 @@ test('arrow keys move through the sound choices', async () => {
   expect(screen.getByRole('radio', { name: 'Pluck' })).toHaveAttribute('tabindex', '0')
   expect(screen.getByRole('radio', { name: 'Bass' })).toHaveAttribute('tabindex', '-1')
 })
+
+// --- duplicate and reorder ---
+
+test('Duplicate track adds a copy and opens its settings', async () => {
+  const { user, store } = await openSettings('Bass')
+  await user.click(screen.getByRole('button', { name: 'Duplicate track' }))
+  const { project, ui } = store.getState()
+  expect(project.tracks.map((t) => t.name)).toEqual(['Drums', 'Bass', 'Bass copy'])
+  expect(ui.trackId).toBe(project.tracks[2].id)
+  expect(screen.getByRole('textbox', { name: 'Track name' })).toHaveValue('Bass copy')
+})
+
+test('Move up and Move down reorder the track list', async () => {
+  const { user, store } = await openSettings('Bass')
+  expect(screen.getByRole('button', { name: 'Move track down' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Move track up' }))
+  expect(store.getState().project.tracks.map((t) => t.name)).toEqual(['Bass', 'Drums'])
+  expect(screen.getByRole('button', { name: 'Move track up' })).toBeDisabled()
+})

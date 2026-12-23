@@ -106,3 +106,12 @@ export interface Project {
   arrangement: string[]
   updatedAt: number
 }
+
+/** What one track plays in one pattern, lifted out so it can be pasted somewhere else. */
+export type Part =
+  | {
+      kind: 'drums'
+      hits: Partial<Record<DrumVoice, boolean[]>>
+      levels: Partial<Record<DrumVoice, number[]>>
+    }
+  | { kind: 'synth'; notes: Omit<Note, 'id'>[] }

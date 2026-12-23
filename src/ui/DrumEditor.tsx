@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useRef } from 'react'
-import { clearPatternTrack, hitLevel, setHit, setPatternLength } from '../model/project'
+import { hitLevel, setHit, setPatternLength } from '../model/project'
 import { DRUM_VOICES, PATTERN_LENGTHS, STRENGTH_VELOCITY } from '../model/types'
 import type { DrumVoice, Strength } from '../model/types'
 import { RadioGroup } from './RadioGroup'
 import { useStore, useStoreApi } from '../state/store'
+import { PartTools } from './PartTools'
 import { VOICE_LABELS } from './labels'
 import { StrengthPicker } from './StrengthPicker'
 import { usePlayback, useStepPosition } from './playback'
@@ -162,9 +163,7 @@ export function DrumEditor() {
       <div className="editor-tools">
         <PatternLengthPicker patternId={pattern.id} length={pattern.lengthSteps} />
         <StrengthPicker />
-        <button onClick={() => store.edit((p) => clearPatternTrack(p, pattern.id, trackId))}>
-          Clear
-        </button>
+        <PartTools patternId={pattern.id} trackId={trackId} />
       </div>
       <div className="drum-scroll">
         <div

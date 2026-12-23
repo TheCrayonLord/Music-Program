@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { addNote, clearPatternTrack, removeNote, updateNote } from '../model/project'
+import { addNote, removeNote, updateNote } from '../model/project'
 import { STRENGTH_VELOCITY, strengthOf } from '../model/types'
 import type { Note } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
+import { PartTools } from './PartTools'
 import { RadioGroup } from './RadioGroup'
 import { StrengthPicker } from './StrengthPicker'
 import { PatternLengthPicker } from './DrumEditor'
@@ -207,9 +208,7 @@ export function PianoRoll() {
         >
           {(n) => NOTE_LENGTH_SIGNS[n]}
         </RadioGroup>
-        <button onClick={() => store.edit((p) => clearPatternTrack(p, pattern.id, trackId))}>
-          Clear
-        </button>
+        <PartTools patternId={pattern.id} trackId={trackId} />
       </div>
       <div className="roll-scroll" ref={scroller}>
         <div className="roll-inner" style={{ height: ROLL_HEIGHT }}>

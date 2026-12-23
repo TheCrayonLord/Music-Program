@@ -162,3 +162,28 @@ test('the chosen strength is remembered when you switch tracks and come back', a
   await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
   expect(screen.getByRole('radio', { name: 'Loud' })).toBeChecked()
 })
+
+// --- copy and paste a part ---
+
+test('Copy then Paste carries a drum part to another pattern', async () => {
+  const { user, store } = renderApp()
+  expect(screen.getByRole('button', { name: 'Paste' })).toBeDisabled()
+  await user.click(screen.getByRole('radio', { name: 'Loud' }))
+  await user.click(cell('Kick', 0))
+  await user.click(screen.getByRole('button', { name: 'Copy' }))
+  await user.click(screen.getByRole('button', { name: 'Add to song' }))
+  await user.click(screen.getByRole('menuitem', { name: 'New pattern' }))
+  expect(cell('Kick', 0)).toHaveAttribute('aria-pressed', 'false')
+  await user.click(screen.getByRole('button', { name: 'Paste' }))
+  expect(cell('Kick', 0)).toHaveClass('on', 'loud')
+  act(() => store.undo())
+  expect(cell('Kick', 0)).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('a copied drum part cannot be pasted into a synth track', async () => {
+  const { user } = renderApp()
+  await user.click(cell('Kick', 0))
+  await user.click(screen.getByRole('button', { name: 'Copy' }))
+  await user.click(screen.getByRole('button', { name: 'Edit Bass' }))
+  expect(screen.getByRole('button', { name: 'Paste' })).toBeDisabled()
+})

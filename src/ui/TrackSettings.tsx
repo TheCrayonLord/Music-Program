@@ -74,10 +74,11 @@ export function TrackSettings() {
   const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
 
   const duplicate = () => {
+    const before = store.getState().project.tracks.length
     store.edit((p) => duplicateTrack(p, track.id))
     const tracks = store.getState().project.tracks
-    const copy = tracks[tracks.findIndex((t) => t.id === track.id) + 1]
-    if (copy) store.setUi({ trackId: copy.id })
+    if (tracks.length === before) return
+    store.setUi({ trackId: tracks[tracks.findIndex((t) => t.id === track.id) + 1].id })
   }
   const presets: readonly (DrumKit | SynthPreset)[] =
     track.kind === 'drums' ? DRUM_KITS_LIST : SYNTH_PRESET_LIST

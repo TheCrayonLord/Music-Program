@@ -233,27 +233,26 @@ test('new notes take the chosen strength and look different', async () => {
   })
 })
 
-test('tapping a note of another strength changes it instead of deleting it', async () => {
+test('tapping a note always removes it, whatever strength is chosen', async () => {
   const { grid, notes, user } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
   await user.click(screen.getByRole('radio', { name: 'Soft' }))
-  down(grid, 40, 30)
-  up(grid, 40, 30)
-  expect(notes()).toHaveLength(1)
-  expect(notes()[0].velocity).toBe(0.45)
-  expect(grid.querySelector('.note')).toHaveClass('soft')
   down(grid, 40, 30)
   up(grid, 40, 30)
   expect(notes()).toEqual([])
 })
 
-test('a length that is not one of the choices leaves none chosen but the group still reachable by Tab', async () => {
-  const { grid } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
+test('a soft note says so in its label', async () => {
+  const { grid } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.45 }))
+  expect(within(grid).getByRole('img')).toHaveAccessibleName('B6 at step 2, soft')
+})
+
+test('stretching to a length that is not one of the choices leaves the chosen length alone', async () => {
+  const { grid, notes } = await openBass(withNote({ step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 }))
   down(grid, 94, 30)
   move(grid, 94 + 32, 30)
   up(grid, 94 + 32, 30) // 3 steps
-  const radios = within(screen.getByRole('radiogroup', { name: 'Length of new notes' })).getAllByRole('radio')
-  expect(radios.some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false)
-  expect(radios[0]).toHaveAttribute('tabindex', '0')
+  expect(notes()[0].lengthSteps).toBe(3)
+  expect(screen.getByRole('radio', { name: 'Sixteenth note' })).toBeChecked()
 })
 
 test('an empty piano roll shows a hint, which goes once there is a note', async () => {

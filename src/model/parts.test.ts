@@ -61,7 +61,7 @@ test('getPart of an unknown track or pattern is null; an empty part pastes as em
 })
 
 test('duplicating a track copies its sound and everything it plays, right after it', () => {
-  const { p, a, drums, bass } = setup()
+  const { p, drums, bass } = setup()
   const q = duplicateTrack(p, drums)
   expect(q.tracks.map((t) => t.name)).toEqual(['Drums', 'Drums copy', 'Bass'])
   const copy = q.tracks[1]
@@ -74,7 +74,6 @@ test('duplicating a track copies its sound and everything it plays, right after 
   expect(r.patterns[0].notes[bassCopy.id][0].id).not.toBe(p.patterns[0].notes[bass][0].id)
   expect(bassCopy.params).toEqual(p.tracks[1].params)
   expect(bassCopy.params).not.toBe(p.tracks[1].params)
-  expect(a).toBeTruthy()
 })
 
 test('duplicating is refused at the track limit and for unknown tracks', () => {

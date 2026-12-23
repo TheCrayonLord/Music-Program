@@ -1,18 +1,24 @@
 import { createDemoProject } from './model/demo'
 import { createProject } from './model/project'
 import type { Project } from './model/types'
-import { getLastProjectId, listProjects, loadProject } from './storage/db'
+import { getLastProjectId, listProjects, loadProject, saveProject } from './storage/db'
 
 const SEEN_KEY = 'beat-maker:seen'
 
-/** True the first time the app is ever opened on this device (as far as we can tell). */
-function firstLaunch(): boolean {
+function seenBefore(): boolean {
   try {
-    const seen = localStorage.getItem(SEEN_KEY) !== null
-    localStorage.setItem(SEEN_KEY, '1')
-    return !seen
+    return localStorage.getItem(SEEN_KEY) !== null
   } catch {
-    return false
+    // No way to remember (private mode): never show the demo over and over.
+    return true
+  }
+}
+
+function markSeen(): void {
+  try {
+    localStorage.setItem(SEEN_KEY, '1')
+  } catch {
+    // Nothing to do.
   }
 }
 
@@ -21,7 +27,6 @@ function firstLaunch(): boolean {
  * launch gets the demo beat and later ones an empty project.
  */
 export async function initialProject(): Promise<Project> {
-  const first = firstLaunch()
   const lastId = getLastProjectId()
   const last = lastId ? await loadProject(lastId) : null
   if (last) return last
@@ -29,5 +34,15 @@ export async function initialProject(): Promise<Project> {
     const project = await loadProject(summary.id)
     if (project) return project
   }
-  return first ? createDemoProject() : createProject()
+  if (seenBefore()) return createProject()
+  const demo = createDemoProject()
+  try {
+    // Saved straight away so it is still there after a reload, and only then counted as
+    // shown: a launch on which storage is not working must not use the demo up.
+    await saveProject(demo)
+    markSeen()
+  } catch {
+    // Storage is not working; the demo is still better than an empty screen.
+  }
+  return demo
 }

@@ -3,7 +3,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, expect, test } from 'vitest'
 import { createProject } from './model/project'
 import { initialProject } from './startup'
-import { saveProject, setLastProjectId } from './storage/db'
+import { deleteProject, saveProject, setLastProjectId } from './storage/db'
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory()
@@ -14,11 +14,31 @@ test('the very first launch opens the demo beat', async () => {
   expect((await initialProject()).name).toBe('Demo beat')
 })
 
-test('the demo is offered once: a later launch with nothing saved starts empty', async () => {
-  await initialProject()
+test('the demo is still there after a reload, even if it was never edited', async () => {
+  const first = await initialProject()
   const second = await initialProject()
-  expect(second.name).toBe('Untitled')
-  expect(Object.keys(second.patterns[0].drumHits)).toEqual([])
+  expect(second.id).toBe(first.id)
+  expect(second.name).toBe('Demo beat')
+})
+
+test('the demo is offered once: after it is deleted, the next launch starts empty', async () => {
+  const demo = await initialProject()
+  await deleteProject(demo.id)
+  const next = await initialProject()
+  expect(next.name).toBe('Untitled')
+  expect(Object.keys(next.patterns[0].drumHits)).toEqual([])
+})
+
+test('a launch where storage fails does not use up the demo', async () => {
+  const real = globalThis.indexedDB
+  globalThis.indexedDB = {
+    open: () => {
+      throw new Error('blocked')
+    },
+  } as unknown as IDBFactory
+  await initialProject().catch(() => {})
+  globalThis.indexedDB = real
+  expect((await initialProject()).name).toBe('Demo beat')
 })
 
 test('the project open last time is reopened', async () => {

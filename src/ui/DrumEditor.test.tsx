@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { hitLevel } from '../model/project'
+import { hitLevel, setHit } from '../model/project'
 import { renderApp } from './test-utils'
 
 const cell = (voice: string, step: number) =>
@@ -141,18 +141,30 @@ test('with Loud chosen, a tap adds a loud hit and the cell shows it', async () =
   expect(cell('Kick', 0)).toHaveClass('on', 'loud')
 })
 
-test('tapping a hit of another strength changes it; tapping it again removes it', async () => {
-  const { user, store, engine } = renderApp()
+test('tapping a hit always removes it, whatever strength is chosen', async () => {
+  const { user, store } = renderApp()
   await user.click(cell('Kick', 0))
   expect(level(store, 0)).toBe(2)
   await user.click(screen.getByRole('radio', { name: 'Soft' }))
-  engine.preview.mockClear()
+  await user.click(cell('Kick', 0))
+  expect(level(store, 0)).toBe(0)
   await user.click(cell('Kick', 0))
   expect(level(store, 0)).toBe(1)
   expect(cell('Kick', 0)).toHaveClass('soft')
-  expect(engine.preview).toHaveBeenCalled()
-  await user.click(cell('Kick', 0))
-  expect(level(store, 0)).toBe(0)
+})
+
+test('a mouse drag that starts on an empty cell paints the chosen strength over other strengths', () => {
+  const { store } = renderApp()
+  act(() => {
+    const { project } = store.getState()
+    store.edit((p) => setHit(p, project.patterns[0].id, project.tracks[0].id, 'kick', 1, 1))
+    store.setUi({ strength: 3 })
+  })
+  fireEvent.pointerDown(cell('Kick', 0), { button: 0, buttons: 1, pointerType: 'mouse' })
+  fireEvent.pointerEnter(cell('Kick', 1), { buttons: 1, pointerType: 'mouse' })
+  fireEvent.pointerEnter(cell('Kick', 2), { buttons: 1, pointerType: 'mouse' })
+  fireEvent.pointerUp(window)
+  expect([0, 1, 2].map((s) => level(store, s))).toEqual([3, 3, 3])
 })
 
 test('the chosen strength is remembered when you switch tracks and come back', async () => {
@@ -176,6 +188,7 @@ test('Copy then Paste carries a drum part to another pattern', async () => {
   expect(cell('Kick', 0)).toHaveAttribute('aria-pressed', 'false')
   await user.click(screen.getByRole('button', { name: 'Paste' }))
   expect(cell('Kick', 0)).toHaveClass('on', 'loud')
+  expect(cell('Kick', 0)).toHaveAccessibleDescription('Loud hit')
   act(() => store.undo())
   expect(cell('Kick', 0)).toHaveAttribute('aria-pressed', 'false')
 })

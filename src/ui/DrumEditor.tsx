@@ -105,15 +105,10 @@ export function DrumEditor() {
     [store, patternId, trackId],
   )
 
-  /**
-   * What a press on a cell should leave there: an empty cell gets a hit of the chosen
-   * strength, a hit of another strength is changed to it, and a hit that already has it goes.
-   */
+  /** What a press on a cell should leave there: a hit of the chosen strength, or nothing. */
   const pressResult = useCallback(
-    (voice: DrumVoice, step: number): 0 | Strength => {
-      const chosen = store.getState().ui.strength
-      return levelAt(voice, step) === chosen ? 0 : chosen
-    },
+    (voice: DrumVoice, step: number): 0 | Strength =>
+      levelAt(voice, step) === 0 ? store.getState().ui.strength : 0,
     [store, levelAt],
   )
 

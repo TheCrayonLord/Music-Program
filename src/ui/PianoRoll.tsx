@@ -53,6 +53,12 @@ const NOTE_LENGTH_NAMES: Record<number, string> = {
 }
 const NOTE_LENGTH_SIGNS: Record<number, string> = { 1: '1/16', 2: '1/8', 4: '1/4', 8: '1/2', 16: '1' }
 
+function noteLabel(note: Note): string {
+  const strength = strengthOf(note.velocity)
+  const suffix = strength === 1 ? ', soft' : strength === 3 ? ', loud' : ''
+  return `${pitchName(note.pitch)} at step ${note.step + 1}${suffix}`
+}
+
 function noteClass(note: Note, dragging: boolean): string {
   const classes = ['note']
   if (dragging) classes.push('dragging')
@@ -151,15 +157,7 @@ export function PianoRoll() {
     if (g.target) {
       const { note } = g.target
       if (!g.moved) {
-        // A tap gives the note the chosen strength; a note that already has it is removed.
-        const chosen = store.getState().ui.strength
-        if (strengthOf(note.velocity) === chosen) {
-          store.edit((p) => removeNote(p, pattern.id, trackId, note.id))
-        } else {
-          const velocity = STRENGTH_VELOCITY[chosen]
-          store.edit((p) => updateNote(p, pattern.id, trackId, note.id, { velocity }))
-          engine.preview(trackId, { pitch: note.pitch, velocity })
-        }
+        store.edit((p) => removeNote(p, pattern.id, trackId, note.id))
         return
       }
       const next = dragged(g, x, y)
@@ -174,7 +172,9 @@ export function PianoRoll() {
         engine.preview(trackId, { pitch: next.pitch, velocity: note.velocity })
       }
       // The length you just set by hand is the one you most likely want next.
-      if (g.target.edge) store.setUi({ noteLength: next.lengthSteps })
+      if (g.target.edge && NOTE_LENGTHS.includes(next.lengthSteps)) {
+        store.setUi({ noteLength: next.lengthSteps })
+      }
       return
     }
     if (g.moved) return // a drag across empty grid is a scroll, not an add
@@ -263,7 +263,7 @@ export function PianoRoll() {
                   key={note.id}
                   className={noteClass(shown, ghost?.id === note.id)}
                   role="img"
-                  aria-label={`${pitchName(shown.pitch)} at step ${shown.step + 1}`}
+                  aria-label={noteLabel(shown)}
                   style={{
                     left: `${r.x}px`,
                     top: `${r.y}px`,

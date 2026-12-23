@@ -189,8 +189,11 @@ export function Projects() {
   }
 
   const restore = async (file: File) => {
-    const project =
-      file.size <= MAX_BACKUP_BYTES ? projectFromText(await file.text().catch(() => '')) : null
+    if (file.size > MAX_BACKUP_BYTES) {
+      setStatus(`"${file.name}" is too large to be a Beat Maker project file.`)
+      return
+    }
+    const project = projectFromText(await file.text().catch(() => ''))
     if (!project) {
       setStatus(`"${file.name}" isn't a Beat Maker project file.`)
       return
@@ -240,7 +243,7 @@ export function Projects() {
         <button disabled={off} onClick={() => void exclusive(createNew)}>
           New project
         </button>
-        <button disabled={off} onClick={() => void backUp()}>
+        <button disabled={off} onClick={() => void exclusive(backUp)}>
           Back up to file
         </button>
         <label className={off ? 'file-button disabled' : 'file-button'}>

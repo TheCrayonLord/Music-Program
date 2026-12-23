@@ -171,6 +171,14 @@ function isPattern(v: unknown): boolean {
   return hitsOk && notesOk
 }
 
+/**
+ * Ids are used as object keys, so each must be unique and must not be the name of something
+ * every object already has ("constructor", "__proto__", ...).
+ */
+function idsAreSafe(ids: string[]): boolean {
+  return new Set(ids).size === ids.length && ids.every((id) => !(id in Object.prototype))
+}
+
 /** True when a value loaded from storage is safe to hand to the rest of the app. */
 export function isProject(value: unknown): value is Project {
   if (!isRecord(value)) return false
@@ -184,12 +192,93 @@ export function isProject(value: unknown): value is Project {
   if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > MAX_TRACKS) return false
   if (!tracks.every(isTrack)) return false
   if (!Array.isArray(patterns) || patterns.length < 1 || !patterns.every(isPattern)) return false
+  if (!idsAreSafe(tracks.map((t: Track) => t.id))) return false
   const ids = new Set(patterns.map((pat: Pattern) => pat.id))
+  if (!idsAreSafe([...patterns.map((pat: Pattern) => pat.id)])) return false
   return (
     Array.isArray(arrangement) &&
     arrangement.length > 0 &&
     arrangement.every((id) => typeof id === 'string' && ids.has(id))
   )
+}
+
+/** The most notes one track may bring into one pattern from a file. */
+const MAX_IMPORTED_NOTES = 1024
+
+/**
+ * Rebuilds a project that came from outside the app (a backup file) under fresh ids, keeping
+ * only what the app itself could have made: known tracks and voices, names of normal length,
+ * in-range values and a sane number of notes. The result is a new project.
+ */
+export function sanitizeProject(p: Project): Project {
+  const trackIds = new Map(p.tracks.map((t) => [t.id, newId()]))
+  const patternIds = new Map(p.patterns.map((pat) => [pat.id, newId()]))
+  const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+    record && Object.hasOwn(record, key) ? record[key] : undefined
+
+  const tracks: Track[] = p.tracks.map((t) => ({
+    id: trackIds.get(t.id)!,
+    name: t.name.trim().slice(0, 40) || 'Track',
+    kind: t.kind,
+    preset: t.preset,
+    params: t.kind === 'synth' && t.params ? cleanParams(t.params, t.params) : null,
+    volume: clamp(t.volume, 0, 1),
+    mute: t.mute,
+    solo: t.solo,
+    reverbSend: clamp(t.reverbSend, 0, 1),
+    delaySend: clamp(t.delaySend, 0, 1),
+  }))
+
+  const patterns: Pattern[] = p.patterns.map((pat, i) => {
+    const next: Pattern = {
+      id: patternIds.get(pat.id)!,
+      name: pat.name.trim().slice(0, 40) || `Pattern ${i + 1}`,
+      lengthSteps: pat.lengthSteps,
+      drumHits: {},
+      hitLevels: {},
+      notes: {},
+    }
+    for (const t of p.tracks) {
+      const id = trackIds.get(t.id)!
+      if (t.kind === 'drums') {
+        const hits = own(pat.drumHits, t.id)
+        const levels = own(pat.hitLevels, t.id)
+        if (!hits) continue
+        next.drumHits[id] = {}
+        next.hitLevels![id] = {}
+        for (const voice of DRUM_VOICES) {
+          const voiceHits = own(hits as Record<string, boolean[]>, voice)
+          if (!voiceHits) continue
+          const voiceLevels = levels ? own(levels as Record<string, number[]>, voice) : undefined
+          next.drumHits[id][voice] = Array.from({ length: MAX_STEPS }, (_, s) => voiceHits[s] === true)
+          next.hitLevels![id][voice] = Array.from({ length: MAX_STEPS }, (_, s) => {
+            const level = voiceLevels?.[s]
+            return level === 1 || level === 3 ? level : 0
+          })
+        }
+      } else {
+        const notes = own(pat.notes, t.id)
+        if (!notes) continue
+        next.notes[id] = notes
+          .filter(noteIsFinite)
+          .slice(0, MAX_IMPORTED_NOTES)
+          .map((n) => cleanNote({ ...n, id: newId() }))
+      }
+    }
+    return next
+  })
+
+  return {
+    version: 1,
+    id: newId(),
+    name: p.name.trim().slice(0, 60) || 'Untitled',
+    bpm: clamp(Math.round(p.bpm), BPM_MIN, BPM_MAX),
+    swing: clamp(p.swing, 0, SWING_MAX),
+    tracks,
+    patterns,
+    arrangement: p.arrangement.map((id) => patternIds.get(id)!).filter(Boolean),
+    updatedAt: Date.now(),
+  }
 }
 
 // ---------------------------------------------------------------------------

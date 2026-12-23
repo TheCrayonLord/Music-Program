@@ -1,4 +1,4 @@
-import { isProject, newId } from '../model/project'
+import { isProject, sanitizeProject } from '../model/project'
 import type { Project } from '../model/types'
 
 const FORMAT = 'beat-maker'
@@ -13,8 +13,9 @@ export function projectToFile(p: Project): File {
 }
 
 /**
- * Reads a backup file's text. The result is always a new project (new id), so restoring never
- * overwrites anything already on the device. Null when the text is not a valid project.
+ * Reads a backup file's text. The result is always a new project, rebuilt under new ids, so
+ * restoring never overwrites anything on the device and a hand-edited file cannot smuggle in
+ * values the app would not have made. Null when the text is not a valid project.
  */
 export function projectFromText(text: string): Project | null {
   let data: unknown
@@ -28,5 +29,7 @@ export function projectFromText(text: string): Project | null {
       ? (data as { project: unknown }).project
       : data
   if (!isProject(candidate)) return null
-  return { ...candidate, id: newId(), updatedAt: Date.now() }
+  const project = sanitizeProject(candidate)
+  // Belt and braces: whatever comes out must be loadable again.
+  return isProject(project) ? project : null
 }

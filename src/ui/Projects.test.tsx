@@ -285,3 +285,13 @@ test('restoring a file that is not a project says so and changes nothing', async
   expect(await screen.findByText(/isn't a Beat Maker project/i)).toBeInTheDocument()
   expect(store.getState().project.name).toBe('Current')
 })
+
+test('a file far too big to be a project is refused with a reason, without being read', async () => {
+  const { user } = await openProjects()
+  const file = new File(['x'], 'huge.json', { type: 'application/json' })
+  Object.defineProperty(file, 'size', { value: 50_000_000 })
+  const text = vi.spyOn(file, 'text')
+  await user.upload(screen.getByLabelText('Restore from file'), file)
+  expect(await screen.findByText(/too large/i)).toBeInTheDocument()
+  expect(text).not.toHaveBeenCalled()
+})

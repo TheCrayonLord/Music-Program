@@ -128,3 +128,13 @@ test('Move up and Move down reorder the track list', async () => {
   expect(store.getState().project.tracks.map((t) => t.name)).toEqual(['Bass', 'Drums'])
   expect(screen.getByRole('button', { name: 'Move track up' })).toBeDisabled()
 })
+
+test('Duplicate at the track limit is unavailable and leaves the selection alone', async () => {
+  const { addTrack, createProject } = await import('../model/project')
+  let p = createProject()
+  while (p.tracks.length < 8) p = addTrack(p, 'synth', 'lead')
+  const { user, store } = renderApp(p)
+  await user.click(screen.getByRole('button', { name: 'Bass settings' }))
+  expect(screen.getByRole('button', { name: 'Duplicate track' })).toBeDisabled()
+  expect(store.getState().ui.trackId).toBe(p.tracks[1].id)
+})

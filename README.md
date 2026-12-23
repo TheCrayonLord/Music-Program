@@ -14,11 +14,12 @@ installed to the home screen.
 - **Patterns** are 1, 2 or 4 bars long. The strip along the bottom is the song: add patterns
   with **+**, reorder them with ◀ ▶.
 - **Pattern / Song** at the top chooses whether Play loops the current pattern or plays the
-  whole song.
+  song, starting from the selected block.
+- On a computer: **Space** plays and stops, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes.
 - **☰** opens your projects. Everything saves automatically on the device. **Export WAV** renders
   the song to an audio file.
 
-If you hear nothing on an iPhone, check that the silent switch is off.
+If you hear nothing on an older iPhone, check that the silent switch is off.
 
 ## Running it locally
 

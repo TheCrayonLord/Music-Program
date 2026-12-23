@@ -50,8 +50,11 @@ test('write a bass line in the piano roll and hear the song play through two pat
 
   await page.getByRole('button', { name: 'Add to song' }).click()
   await page.getByRole('menuitem', { name: 'New pattern' }).click()
+  // Play starts from the selected block, so go back to the first one.
+  await page.getByRole('button', { name: 'Pattern 1, position 1' }).click()
   await page.getByRole('radio', { name: 'Song' }).click()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.block.playing')).toHaveText('Pattern 1')
   // 16 steps at 120 BPM is 2 s; the second block must light up after that.
   await expect(page.locator('.block.playing')).toHaveText('Pattern 2', { timeout: 6000 })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()

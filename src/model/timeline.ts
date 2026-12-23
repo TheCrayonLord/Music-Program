@@ -49,6 +49,13 @@ export function songLengthSteps(p: Project): number {
   return arrangedLengths(p).reduce((sum, e) => sum + e.length, 0)
 }
 
+/** The running step count at which a block of the song begins; 0 for a block that does not exist. */
+export function songStartStep(p: Project, index: number): number {
+  const entries = arrangedLengths(p)
+  if (!Number.isInteger(index) || index <= 0 || index >= entries.length) return 0
+  return entries.slice(0, index).reduce((sum, e) => sum + e.length, 0)
+}
+
 /** Where a running step count falls in the arrangement; wraps around at the end of the song. */
 export function songPosition(
   p: Project,

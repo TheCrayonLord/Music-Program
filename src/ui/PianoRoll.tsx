@@ -59,13 +59,18 @@ export function PianoRoll() {
   /** The note being dragged, as it would land if released now. */
   const [ghost, setGhost] = useState<Note | null>(null)
 
-  // Open on the register this sound is usually played in.
+  // Open on the register this sound is usually played in. On a phone the roll may be hidden
+  // when the track is chosen (it has no height then), so centre once it is actually on screen.
+  const shown = useStore((s) => s.ui.screen)
+  const centred = useRef('')
   useLayoutEffect(() => {
     const el = scroller.current
-    if (!el) return
+    const key = `${trackId}:${isBass}`
+    if (!el || centred.current === key || el.clientHeight === 0) return
+    centred.current = key
     const centre = isBass ? 36 : 48
     el.scrollTop = (PITCH_MAX - centre) * ROW_H + ROW_H / 2 - el.clientHeight / 2
-  }, [trackId, isBass])
+  }, [trackId, isBass, shown])
 
   const local = (e: React.PointerEvent) => {
     const box = grid.current!.getBoundingClientRect()

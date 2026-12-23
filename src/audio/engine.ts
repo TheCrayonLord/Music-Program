@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { songPosition, stepSeconds, stepTriggers } from '../model/timeline'
+import { songPosition, songStartStep, stepSeconds, stepTriggers } from '../model/timeline'
 import type { DrumVoice, Project } from '../model/types'
 import { buildRig } from './instruments'
 import type { Rig } from './instruments'
@@ -14,8 +14,11 @@ export interface StepPosition {
 }
 
 export interface Engine {
-  /** Starts playback. Must be called from a tap/click handler the first time. */
-  play(mode: PlayMode, patternId: string): Promise<void>
+  /**
+   * Starts playback. Must be called from a tap/click handler the first time.
+   * In song mode `startIndex` is the block of the song to start from.
+   */
+  play(mode: PlayMode, patternId: string, startIndex?: number): Promise<void>
   stop(): void
   isPlaying(): boolean
   /** Which pattern loops in pattern mode; takes effect on the next step. */
@@ -110,7 +113,7 @@ export function createEngine(getProject: () => Project): Engine {
   }
 
   return {
-    async play(nextMode, nextPatternId) {
+    async play(nextMode, nextPatternId, startIndex = 0) {
       if (playing || disposed) return
       playing = true
       const mine = ++session
@@ -125,7 +128,7 @@ export function createEngine(getProject: () => Project): Engine {
       if (!playing || mine !== session) return
       ensureRig()
       const transport = Tone.getTransport()
-      tick = 0
+      tick = nextMode === 'song' ? songStartStep(getProject(), startIndex) : 0
       lastBpm = getProject().bpm
       transport.bpm.value = lastBpm
       repeatId = transport.scheduleRepeat(onTick(mine), '16n', 0)

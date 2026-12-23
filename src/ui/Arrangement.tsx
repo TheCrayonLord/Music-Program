@@ -23,11 +23,20 @@ export function Arrangement() {
   const [menu, setMenu] = useState<Menu>(null)
 
   // The same pattern can sit in several slots, so remember which slot was tapped.
-  const [slot, setSlot] = useState(() => arrangement.indexOf(patternId))
+  const slot = useStore((s) => s.ui.slot)
+  const setSlot = (next: number) => store.setUi({ slot: next })
   const selected = arrangement[slot] === patternId ? slot : arrangement.indexOf(patternId)
   useEffect(() => {
-    if (slot !== selected) setSlot(selected)
-  }, [slot, selected])
+    if (slot !== selected) store.setUi({ slot: selected })
+  }, [store, slot, selected])
+
+  // Keep the block that is sounding on screen; on a phone only a couple fit.
+  useEffect(() => {
+    if (playingIndex < 0) return
+    root.current
+      ?.querySelector('.block.playing')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [playingIndex])
 
   // An open menu closes on Escape or a press anywhere outside the strip.
   const root = useRef<HTMLElement>(null)

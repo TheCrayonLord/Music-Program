@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { songStartStep } from './timeline'
 import {
   addNote,
   addPattern,
@@ -107,4 +108,16 @@ test('several tracks trigger together', () => {
   p = addNote(p, pat, bass, { step: 0, lengthSteps: 1, pitch: 36, velocity: 0.8 })
   p = addNote(p, pat, lead, { step: 0, lengthSteps: 1, pitch: 72, velocity: 0.8 })
   expect(stepTriggers(p, pat, 0).map((t) => t.trackId)).toEqual([bass, lead])
+})
+
+test('songStartStep is the step count before a block', () => {
+  let p = addPattern(createProject())
+  const [a, b] = p.patterns.map((x) => x.id)
+  p = setPatternLength(p, a, 32)
+  p = setArrangement(p, [a, b, a])
+  expect(songStartStep(p, 0)).toBe(0)
+  expect(songStartStep(p, 1)).toBe(32)
+  expect(songStartStep(p, 2)).toBe(48)
+  expect(songStartStep(p, 9)).toBe(0)
+  expect(songStartStep(p, -1)).toBe(0)
 })

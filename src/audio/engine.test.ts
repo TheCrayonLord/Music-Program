@@ -225,3 +225,15 @@ test('a play that cannot start audio leaves the engine stopped', async () => {
   await expect(e.play('pattern', p.patterns[0].id)).rejects.toThrow('blocked')
   expect(e.isPlaying()).toBe(false)
 })
+
+test('song playback can start from a later block and still wraps to the first', async () => {
+  const p = addPattern(kicks())
+  const [a] = p.patterns.map((x) => x.id)
+  const e = createEngine(() => p)
+  const seen: (string | null)[] = []
+  e.onStep((pos) => seen.push(pos ? `${pos.index}:${pos.step}` : null))
+  await e.play('song', a, 1)
+  fire(17)
+  expect(seen[0]).toBe('1:0')
+  expect(seen[16]).toBe('0:0')
+})

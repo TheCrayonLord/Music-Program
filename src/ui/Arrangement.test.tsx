@@ -167,3 +167,14 @@ test('declining the confirm or cancelling the prompt changes nothing', async () 
   await user.click(screen.getByRole('menuitem', { name: 'Rename pattern' }))
   expect(store.getState().project).toBe(before)
 })
+
+test('the block that is playing is scrolled into view', async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  const { emitStep, user, store } = renderApp(addPattern(createProject()))
+  await user.click(screen.getByRole('radio', { name: 'Song' }))
+  const b = store.getState().project.patterns[1].id
+  act(() => emitStep({ index: 1, patternId: b, step: 0 }))
+  expect(scroll).toHaveBeenCalled()
+  expect((scroll.mock.contexts[0] as HTMLElement).textContent).toContain('Pattern 2')
+})

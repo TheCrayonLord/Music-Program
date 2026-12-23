@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { StoreContext, useStore } from '../state/store'
 import { CONFLICT_MESSAGE } from '../storage/db'
@@ -84,11 +84,114 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
   const play = useCallback(() => {
     const { ui } = store.getState()
     setPlaying(true)
-    engine.play(ui.mode, ui.patternId).catch(() => {
+    engine.play(ui.mode, ui.patternId, Math.max(0, ui.slot)).catch(() => {
       engine.stop()
       setPlaying(false)
     })
   }, [engine, store])
+
+  // Keyboard: Space plays and stops, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redoes.
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(() => {
+    const typing = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false
+      if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true
+      if (target instanceof HTMLSelectElement) return true
+      return target instanceof HTMLInputElement && target.type !== 'range'
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (typing(e.target)) return
+      if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Space is the transport everywhere, even with a button focused.
+        e.preventDefault()
+        if (e.repeat || busyRef.current) return
+        if (playingRef.current) stop()
+        else play()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) store.redo()
+        else store.undo()
+      } else if (key === 'y') {
+        e.preventDefault()
+        store.redo()
+      }
+    }
+    // A focused button "clicks" when Space is released; that press was ours.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' && !typing(e.target)) e.preventDefault()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('keyup', onKeyUp, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('keyup', onKeyUp, true)
+    }
+  }, [store, play, stop])
+
+  // A locked phone or a hidden tab suspends the sound; stop cleanly rather than show Stop
+  // over silence when the person comes back.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && engine.isPlaying()) stop()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [engine, stop])
+
+  // Keep the screen awake while the music plays.
+  useEffect(() => {
+    if (!playing) return
+    let lock: { release(): Promise<void> } | null = null
+    let ended = false
+    const wakeLock = (navigator as { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock
+    wakeLock?.request('screen').then(
+      (l) => {
+        if (ended) void l.release().catch(() => {})
+        else lock = l
+      },
+      () => {
+        // Not allowed right now (low battery, for instance); playing still works.
+      },
+    )
+    return () => {
+      ended = true
+      void lock?.release().catch(() => {})
+    }
+  }, [playing])
+
+  // The phone's Back button (or gesture) leaves a sub-screen instead of leaving the app.
+  useEffect(() => {
+    let pushed = false
+    let last = store.getState().ui.screen
+    const onPop = () => {
+      pushed = false
+      store.setUi({ screen: 'main' })
+    }
+    const unsubscribe = store.subscribe(() => {
+      const next = store.getState().ui.screen
+      if (next === last) return
+      if (last === 'main' && !pushed) {
+        window.history.pushState({ beatMaker: next }, '')
+        pushed = true
+      } else if (next === 'main' && pushed) {
+        pushed = false
+        window.history.back()
+      }
+      last = next
+    })
+    window.addEventListener('popstate', onPop)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('popstate', onPop)
+    }
+  }, [store])
 
   // Keep the sound in step with the project and the selection.
   // One press of a finger or mouse button is one undo step for sliders and drags.

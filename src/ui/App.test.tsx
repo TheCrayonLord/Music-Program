@@ -5,7 +5,7 @@ import { renderApp } from './test-utils'
 test('Play calls engine.play with the mode and selected pattern; Stop calls stop', async () => {
   const { user, engine, store } = renderApp()
   await user.click(screen.getByRole('button', { name: 'Play' }))
-  expect(engine.play).toHaveBeenCalledWith('pattern', store.getState().project.patterns[0].id)
+  expect(engine.play).toHaveBeenCalledWith('pattern', store.getState().project.patterns[0].id, 0)
   await user.click(screen.getByRole('button', { name: 'Stop' }))
   expect(engine.stop).toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
@@ -180,4 +180,81 @@ test('a slider held still for a while and then moved again is one undo step', as
   }
   act(() => store.undo())
   expect(store.getState().project.swing).toBe(0)
+})
+
+// --- missing basics ---
+
+test('Space plays and stops; it is left alone while typing', async () => {
+  const { user, engine } = renderApp()
+  await user.keyboard(' ')
+  expect(engine.play).toHaveBeenCalledTimes(1)
+  await user.keyboard(' ')
+  expect(engine.stop).toHaveBeenCalled()
+  engine.play.mockClear()
+  await user.click(screen.getByRole('textbox', { name: 'Tempo' }))
+  await user.keyboard(' ')
+  expect(engine.play).not.toHaveBeenCalled()
+})
+
+test('Space on a focused button does not also press that button', async () => {
+  const { user, engine, store } = renderApp()
+  screen.getByRole('button', { name: 'Mute Drums' }).focus()
+  await user.keyboard(' ')
+  expect(engine.play).toHaveBeenCalledTimes(1)
+  expect(store.getState().project.tracks[0].mute).toBe(false)
+})
+
+test('Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes', async () => {
+  const { user, store } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Mute Drums' }))
+  await user.keyboard('{Control>}z{/Control}')
+  expect(store.getState().project.tracks[0].mute).toBe(false)
+  await user.keyboard('{Control>}{Shift>}Z{/Shift}{/Control}')
+  expect(store.getState().project.tracks[0].mute).toBe(true)
+  await user.keyboard('{Meta>}z{/Meta}')
+  await user.keyboard('{Control>}y{/Control}')
+  expect(store.getState().project.tracks[0].mute).toBe(true)
+})
+
+test('playback stops when the page is hidden, so the button never shows Stop over silence', async () => {
+  const { user, engine } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  expect(engine.stop).toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+})
+
+test('the screen is kept awake while playing and released on stop', async () => {
+  const release = vi.fn(async () => {})
+  const request = vi.fn(async (_type: string) => ({ release }))
+  Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+  try {
+    const { user } = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Play' }))
+    expect(request).toHaveBeenCalledWith('screen')
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(release).toHaveBeenCalled()
+  } finally {
+    delete (navigator as { wakeLock?: unknown }).wakeLock
+  }
+})
+
+test('the browser Back button returns from a sub-screen to the main screen', async () => {
+  const { user, store } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  expect(store.getState().ui.screen).toBe('editor')
+  act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+  expect(store.getState().ui.screen).toBe('main')
+})
+
+test('in Song mode Play starts from the selected block', async () => {
+  const { addPattern } = await import('../model/project')
+  const project = addPattern((await import('../model/project')).createProject())
+  const { user, engine } = renderApp(project)
+  await user.click(screen.getByRole('button', { name: 'Pattern 2, position 2' }))
+  await user.click(screen.getByRole('radio', { name: 'Song' }))
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  expect(engine.play).toHaveBeenCalledWith('song', project.patterns[1].id, 1)
 })

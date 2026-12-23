@@ -33,6 +33,16 @@ async function initialProjectOrFresh(): Promise<Project> {
 }
 
 async function boot() {
+  // iPhone: play through the speaker even when the silent switch is on, like any music app.
+  const audioSession = (navigator as { audioSession?: { type: string } }).audioSession
+  if (audioSession) {
+    try {
+      audioSession.type = 'playback'
+    } catch {
+      // Older Safari: the silent switch still applies.
+    }
+  }
+
   const store = createStore(await initialProjectOrFresh(), saveProject)
   const engine = createEngine(() => store.getState().project)
 

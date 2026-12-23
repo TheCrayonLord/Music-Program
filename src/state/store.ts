@@ -5,6 +5,8 @@ import type { Project } from '../model/types'
 export interface UiState {
   patternId: string
   trackId: string
+  /** Which block of the song is selected (the same pattern can sit in several). */
+  slot: number
   mode: PlayMode
   screen: 'main' | 'editor' | 'settings' | 'projects'
 }
@@ -56,6 +58,7 @@ export function createStore(
 ): Store {
   let project = initial
   let ui: UiState = {
+    slot: 0,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,
     mode: 'pattern',
@@ -215,7 +218,7 @@ export function createStore(
       project = p
       past = []
       future = []
-      ui = { ...ui, patternId: p.patterns[0].id, trackId: p.tracks[0].id }
+      ui = { ...ui, patternId: p.patterns[0].id, trackId: p.tracks[0].id, slot: 0 }
       emit()
     },
     flush,

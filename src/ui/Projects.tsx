@@ -24,6 +24,13 @@ export function Projects() {
   const working = useRef(false)
   const [locked, setLocked] = useState(false)
   const refreshSeq = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const exclusive = async (action: () => Promise<void>) => {
     if (working.current) return
@@ -42,6 +49,8 @@ export function Projects() {
     const seq = ++refreshSeq.current
     await store.flush()
     let list = await listProjects()
+    // Closed in the meantime: nothing to show, and nothing more to write.
+    if (!mounted.current) return
     const open = store.getState().project
     if (!list.some((p) => p.id === open.id)) {
       // A project that has never been edited has never been saved; store it now so that

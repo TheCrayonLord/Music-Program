@@ -6,4 +6,4 @@ afterEach(() => cleanup())
 
 // IndexedDB-backed screens can take a while when the machine is busy; a 1 s default made
 // their tests fail now and then under load.
-configure({ asyncUtilTimeout: 5000 })
+configure({ asyncUtilTimeout: 3000 })

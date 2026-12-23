@@ -1,3 +1,208 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { addNote, clearPatternTrack, removeNote, updateNote } from '../model/project'
+import { DEFAULT_VELOCITY } from '../model/types'
+import type { Note } from '../model/types'
+import { useStore, useStoreApi } from '../state/store'
+import { PatternLengthPicker } from './DrumEditor'
+import {
+  PITCH_MAX,
+  PITCH_MIN,
+  ROLL_HEIGHT,
+  ROW_H,
+  STEP_W,
+  cellAt,
+  hitNote,
+  isBlackKey,
+  noteRect,
+  pitchName,
+} from './pianoRollGeometry'
+import { usePlayback, useStepPosition } from './playback'
+
+/** Finger or mouse travel below this is a tap, not a drag. */
+const TAP_SLOP = 6
+
+interface Gesture {
+  pointerId: number
+  startX: number
+  startY: number
+  moved: boolean
+  /** The note under the pointer when it went down, if any. */
+  target: { note: Note; edge: boolean } | null
+}
+
+const PITCHES = Array.from({ length: PITCH_MAX - PITCH_MIN + 1 }, (_, i) => PITCH_MAX - i)
+const EMPTY: Note[] = []
+
 export function PianoRoll() {
-  return null
+  const store = useStoreApi()
+  const { engine } = usePlayback()
+  const trackId = useStore((s) => s.ui.trackId)
+  const preset = useStore((s) => s.project.tracks.find((t) => t.id === s.ui.trackId)?.preset)
+  const pattern = useStore(
+    (s) => s.project.patterns.find((p) => p.id === s.ui.patternId) ?? s.project.patterns[0],
+  )
+  const pos = useStepPosition()
+  const playStep = pos && pos.patternId === pattern.id ? pos.step : -1
+  const steps = pattern.lengthSteps
+  const notes = (pattern.notes[trackId] ?? EMPTY).filter((n) => n.step < steps)
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture | null>(null)
+  /** The note being dragged, as it would land if released now. */
+  const [ghost, setGhost] = useState<Note | null>(null)
+
+  // Open on the register this sound is usually played in.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const centre = preset === 'bass' ? 36 : 48
+    el.scrollTop = (PITCH_MAX - centre) * ROW_H + ROW_H / 2 - el.clientHeight / 2
+  }, [trackId, preset])
+
+  const local = (e: React.PointerEvent) => {
+    const box = grid.current!.getBoundingClientRect()
+    return { x: e.clientX - box.left, y: e.clientY - box.top }
+  }
+
+  /** Where the grabbed note would be after the pointer has travelled dx, dy. */
+  const dragged = (g: Gesture, x: number, y: number): Note => {
+    const { note, edge } = g.target!
+    const dSteps = Math.round((x - g.startX) / STEP_W)
+    if (edge) {
+      const lengthSteps = Math.min(steps - note.step, Math.max(1, note.lengthSteps + dSteps))
+      return { ...note, lengthSteps }
+    }
+    const dPitch = -Math.round((y - g.startY) / ROW_H)
+    const length = Math.min(note.lengthSteps, steps)
+    return {
+      ...note,
+      lengthSteps: length,
+      step: Math.min(steps - length, Math.max(0, note.step + dSteps)),
+      pitch: Math.min(PITCH_MAX, Math.max(PITCH_MIN, note.pitch + dPitch)),
+    }
+  }
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || gesture.current) return
+    const { x, y } = local(e)
+    const target = hitNote(notes, x, y)
+    gesture.current = { pointerId: e.pointerId, startX: x, startY: y, moved: false, target }
+    // Keep receiving moves when a dragged note leaves the grid. (Drags on empty grid are
+    // left to the browser, which scrolls.)
+    if (target) grid.current?.setPointerCapture?.(e.pointerId)
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = gesture.current
+    if (!g || g.pointerId !== e.pointerId) return
+    const { x, y } = local(e)
+    if (!g.moved && Math.hypot(x - g.startX, y - g.startY) > TAP_SLOP) g.moved = true
+    if (g.moved && g.target) setGhost(dragged(g, x, y))
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const g = gesture.current
+    if (!g || g.pointerId !== e.pointerId) return
+    gesture.current = null
+    setGhost(null)
+    const { x, y } = local(e)
+    if (g.target) {
+      const { note } = g.target
+      if (!g.moved) {
+        store.edit((p) => removeNote(p, pattern.id, trackId, note.id))
+        return
+      }
+      const next = dragged(g, x, y)
+      store.edit((p) =>
+        updateNote(p, pattern.id, trackId, note.id, {
+          step: next.step,
+          pitch: next.pitch,
+          lengthSteps: next.lengthSteps,
+        }),
+      )
+      if (next.pitch !== note.pitch) engine.preview(trackId, { pitch: next.pitch })
+      return
+    }
+    if (g.moved) return // a drag across empty grid is a scroll, not an add
+    const cell = cellAt(g.startX, g.startY)
+    if (cell.step >= steps) return
+    store.edit((p) =>
+      addNote(p, pattern.id, trackId, { ...cell, lengthSteps: 1, velocity: DEFAULT_VELOCITY }),
+    )
+    engine.preview(trackId, { pitch: cell.pitch })
+  }
+
+  const onPointerCancel = (e: React.PointerEvent) => {
+    if (gesture.current?.pointerId !== e.pointerId) return
+    gesture.current = null
+    setGhost(null)
+  }
+
+  return (
+    <div className="piano-roll">
+      <div className="editor-tools">
+        <PatternLengthPicker patternId={pattern.id} length={steps} />
+        <button onClick={() => store.edit((p) => clearPatternTrack(p, pattern.id, trackId))}>
+          Clear
+        </button>
+      </div>
+      <div className="roll-scroll" ref={scroller}>
+        <div className="roll-inner" style={{ height: ROLL_HEIGHT }}>
+          <div className="keys">
+            {PITCHES.map((pitch) => (
+              <button
+                key={pitch}
+                className={isBlackKey(pitch) ? 'key black' : 'key'}
+                style={{ height: ROW_H }}
+                aria-label={`Play ${pitchName(pitch)}`}
+                onClick={() => engine.preview(trackId, { pitch })}
+              >
+                {pitch % 12 === 0 ? pitchName(pitch) : ''}
+              </button>
+            ))}
+          </div>
+          <div
+            ref={grid}
+            className="roll-grid"
+            role="group"
+            aria-label="Note grid"
+            style={{ width: steps * STEP_W, height: ROLL_HEIGHT }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+          >
+            {PITCHES.filter(isBlackKey).map((pitch) => (
+              <div
+                key={pitch}
+                className="roll-row-dark"
+                style={{ top: (PITCH_MAX - pitch) * ROW_H, height: ROW_H }}
+              />
+            ))}
+            {notes.map((note) => {
+              const shown = ghost?.id === note.id ? ghost : note
+              const r = noteRect(shown)
+              return (
+                <div
+                  key={note.id}
+                  className={ghost?.id === note.id ? 'note dragging' : 'note'}
+                  aria-label={`${pitchName(shown.pitch)} at step ${shown.step + 1}`}
+                  style={{
+                    left: `${r.x}px`,
+                    top: `${r.y}px`,
+                    width: `${Math.min(r.w, steps * STEP_W - r.x)}px`,
+                    height: `${r.h}px`,
+                  }}
+                />
+              )
+            })}
+            {playStep >= 0 && (
+              <div className="roll-playhead" style={{ left: `${playStep * STEP_W}px` }} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }

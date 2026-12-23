@@ -235,3 +235,12 @@ test('flush reports failure, and a failed save is retried on its own', async () 
   expect(s.getState().saveError).toBeNull()
   expect(await s.flush()).toBe(true)
 })
+
+test('edits with the same merge key more than a second apart are separate undo steps', () => {
+  const s = createStore(createProject())
+  s.edit((p) => setBpm(p, 90), 'bpm')
+  vi.advanceTimersByTime(1001)
+  s.edit((p) => setBpm(p, 91), 'bpm')
+  s.undo()
+  expect(s.getState().project.bpm).toBe(90)
+})

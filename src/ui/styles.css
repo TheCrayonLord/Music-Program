@@ -352,7 +352,9 @@ ul {
 .track-volume {
   grid-area: volume;
   width: 100%;
-  min-height: 28px;
+  min-height: var(--tap);
+  /* A vertical swipe over the slider scrolls the list instead of changing the volume. */
+  touch-action: pan-y;
   accent-color: var(--track);
 }
 
@@ -521,4 +523,103 @@ ul {
   .cell {
     min-height: 48px;
   }
+}
+
+/* ---------- piano roll ---------- */
+
+.piano-roll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.roll-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.roll-inner {
+  display: flex;
+  min-width: max-content;
+}
+
+.keys {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 52px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+.key {
+  min-height: 0;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 0 4px 4px 0;
+  border-width: 0 0 1px 0;
+  border-color: #c9ccd6;
+  background: #eceef4;
+  color: #30333f;
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.key.black {
+  background: #23262f;
+  border-color: #23262f;
+  width: 64%;
+}
+
+.roll-grid {
+  position: relative;
+  flex: none;
+  /* Bar lines every 16 steps, beat lines every 4, faint lines per step and per row. */
+  background-image:
+    repeating-linear-gradient(to right, #596078 0 1px, transparent 1px 512px),
+    repeating-linear-gradient(to right, #3d4254 0 1px, transparent 1px 128px),
+    repeating-linear-gradient(to right, #272b37 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(to bottom, #232631 0 1px, transparent 1px 24px);
+  background-color: #1a1c24;
+  /* Drags on empty grid scroll the roll; notes opt out below so they can be dragged. */
+  touch-action: pan-x pan-y;
+  cursor: crosshair;
+}
+
+.roll-row-dark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+.note {
+  position: absolute;
+  border-radius: 5px;
+  background: var(--accent);
+  border: 1px solid #ffc296;
+  border-right: 6px solid #ffd9bd;
+  touch-action: none;
+  cursor: grab;
+}
+
+.note.dragging {
+  opacity: 0.75;
+  cursor: grabbing;
+}
+
+.roll-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 32px;
+  background: rgba(255, 255, 255, 0.12);
+  border-left: 2px solid #fff;
+  pointer-events: none;
 }

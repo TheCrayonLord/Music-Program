@@ -16,7 +16,11 @@ function TempoField() {
     // Show what was actually kept: the clamped value, or the old one if the text was not a number.
     setText(String(store.getState().project.bpm))
   }
-  const nudge = (by: number) => store.edit((p) => setBpm(p, p.bpm + by), 'bpm')
+  const nudge = (by: number) => {
+    // A value typed but not yet confirmed counts: − and + step from what the field shows.
+    if (text.trim() !== String(bpm)) commit()
+    store.edit((p) => setBpm(p, p.bpm + by), 'bpm')
+  }
 
   return (
     <div className="tempo" role="group" aria-label="Tempo">

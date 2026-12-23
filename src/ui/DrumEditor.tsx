@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { clearPatternTrack, setPatternLength, toggleHit } from '../model/project'
 import { DRUM_VOICES, PATTERN_LENGTHS } from '../model/types'
 import type { DrumVoice } from '../model/types'
@@ -28,6 +28,34 @@ export function PatternLengthPicker({ patternId, length }: { patternId: string; 
 
 let paintCounter = 0
 
+interface CellProps {
+  voice: DrumVoice
+  step: number
+  on: boolean
+  playhead: boolean
+  onDown(voice: DrumVoice, step: number, e: React.PointerEvent): void
+  onEnter(voice: DrumVoice, step: number, e: React.PointerEvent): void
+  onTap(voice: DrumVoice, step: number, e: React.MouseEvent): void
+}
+
+/** Memoised so that a step tick re-renders only the cells entering or leaving the playhead. */
+const Cell = memo(function Cell({ voice, step, on, playhead, onDown, onEnter, onTap }: CellProps) {
+  const classes = ['cell']
+  if (on) classes.push('on')
+  if (Math.floor(step / 4) % 2 === 1) classes.push('alt')
+  if (playhead) classes.push('playhead')
+  return (
+    <button
+      className={classes.join(' ')}
+      aria-label={`${VOICE_LABELS[voice]} step ${step + 1}`}
+      aria-pressed={on}
+      onPointerDown={(e) => onDown(voice, step, e)}
+      onPointerEnter={(e) => onEnter(voice, step, e)}
+      onClick={(e) => onTap(voice, step, e)}
+    />
+  )
+})
+
 export function DrumEditor() {
   const store = useStoreApi()
   const { engine } = usePlayback()
@@ -38,9 +66,11 @@ export function DrumEditor() {
   const pos = useStepPosition()
   const playStep = pos && pos.patternId === pattern.id ? pos.step : -1
   const hits = pattern.drumHits[trackId] ?? {}
+  const patternId = pattern.id
 
   // A mouse drag paints every cell it crosses with the state the first cell was given.
   const paint = useRef<{ on: boolean; key: string } | null>(null)
+  // The click that follows a mouse press must not toggle the cell a second time.
   const skipClick = useRef(false)
   useEffect(() => {
     const end = () => {
@@ -54,17 +84,57 @@ export function DrumEditor() {
     }
   }, [])
 
-  const isOn = (voice: DrumVoice, step: number) => {
-    const { project } = store.getState()
-    const current = project.patterns.find((p) => p.id === pattern.id)
-    return current?.drumHits[trackId]?.[voice]?.[step] === true
-  }
+  const isOn = useCallback(
+    (voice: DrumVoice, step: number) => {
+      const current = store.getState().project.patterns.find((p) => p.id === patternId)
+      return current?.drumHits[trackId]?.[voice]?.[step] === true
+    },
+    [store, patternId, trackId],
+  )
 
-  const setCell = (voice: DrumVoice, step: number, on: boolean, key?: string) => {
-    if (isOn(voice, step) === on) return
-    store.edit((p) => toggleHit(p, pattern.id, trackId, voice, step), key)
-    if (on) engine.preview(trackId, { voice })
-  }
+  const setCell = useCallback(
+    (voice: DrumVoice, step: number, on: boolean, key?: string) => {
+      if (isOn(voice, step) === on) return
+      store.edit((p) => toggleHit(p, patternId, trackId, voice, step), key)
+      if (on) engine.preview(trackId, { voice })
+    },
+    [store, engine, isOn, patternId, trackId],
+  )
+
+  const onDown = useCallback(
+    (voice: DrumVoice, step: number, e: React.PointerEvent) => {
+      skipClick.current = false
+      // Touch drags scroll the grid; touch taps arrive as clicks.
+      if (e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) return
+      const on = !isOn(voice, step)
+      paint.current = { on, key: `paint:${++paintCounter}` }
+      skipClick.current = true
+      setCell(voice, step, on, paint.current.key)
+    },
+    [isOn, setCell],
+  )
+
+  const onEnter = useCallback(
+    (voice: DrumVoice, step: number, e: React.PointerEvent) => {
+      if (!paint.current) return
+      if ((e.buttons & 1) === 0) {
+        // The release happened somewhere we could not see it.
+        paint.current = null
+        return
+      }
+      setCell(voice, step, paint.current.on, paint.current.key)
+    },
+    [setCell],
+  )
+
+  const onTap = useCallback(
+    (voice: DrumVoice, step: number, e: React.MouseEvent) => {
+      const handledByPress = skipClick.current && e.detail !== 0
+      skipClick.current = false
+      if (!handledByPress) setCell(voice, step, !isOn(voice, step))
+    },
+    [isOn, setCell],
+  )
 
   return (
     <div className="drum-editor">
@@ -89,38 +159,18 @@ export function DrumEditor() {
               >
                 {VOICE_LABELS[voice]}
               </button>
-              {Array.from({ length: pattern.lengthSteps }, (_, step) => {
-                const on = hits[voice]?.[step] === true
-                const classes = ['cell']
-                if (on) classes.push('on')
-                if (Math.floor(step / 4) % 2 === 1) classes.push('alt')
-                if (step === playStep) classes.push('playhead')
-                return (
-                  <button
-                    key={step}
-                    className={classes.join(' ')}
-                    aria-label={`${VOICE_LABELS[voice]} step ${step + 1}`}
-                    aria-pressed={on}
-                    onPointerDown={(e) => {
-                      // Touch drags scroll the grid; touch taps arrive as clicks below.
-                      if (e.pointerType === 'touch' || e.button !== 0) return
-                      paint.current = { on: !on, key: `paint:${++paintCounter}` }
-                      skipClick.current = true
-                      setCell(voice, step, !on, paint.current.key)
-                    }}
-                    onPointerEnter={() => {
-                      if (paint.current) setCell(voice, step, paint.current.on, paint.current.key)
-                    }}
-                    onClick={() => {
-                      if (skipClick.current) {
-                        skipClick.current = false
-                        return
-                      }
-                      setCell(voice, step, !isOn(voice, step))
-                    }}
-                  />
-                )
-              })}
+              {Array.from({ length: pattern.lengthSteps }, (_, step) => (
+                <Cell
+                  key={step}
+                  voice={voice}
+                  step={step}
+                  on={hits[voice]?.[step] === true}
+                  playhead={step === playStep}
+                  onDown={onDown}
+                  onEnter={onEnter}
+                  onTap={onTap}
+                />
+              ))}
             </div>
           ))}
         </div>

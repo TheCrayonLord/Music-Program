@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { renderApp } from './test-utils'
 
@@ -125,4 +125,22 @@ test('a save problem shows a banner that can be dismissed', async () => {
   expect(alert).toHaveTextContent("Couldn't save on this device")
   await user.click(within(alert).getByRole('button', { name: 'Dismiss' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('a tempo typed but not yet confirmed is kept when + is tapped', async () => {
+  const { user, store } = renderApp()
+  const bpm = screen.getByRole('textbox', { name: 'Tempo' })
+  await user.clear(bpm)
+  await user.type(bpm, '130')
+  // Focus stays in the field, as it does on phones when a button is tapped.
+  fireEvent.click(screen.getByRole('button', { name: 'Tempo up' }))
+  expect(store.getState().project.bpm).toBe(131)
+})
+
+test('a play that fails to start returns the button to Play', async () => {
+  const { user, engine } = renderApp()
+  engine.play.mockRejectedValueOnce(new Error('blocked'))
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument()
+  expect(engine.stop).toHaveBeenCalled()
 })

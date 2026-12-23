@@ -41,6 +41,8 @@ export interface Store {
 const HISTORY_LIMIT = 100
 const AUTOSAVE_MS = 500
 const RETRY_MS = 5000
+/** Same-key edits further apart than this are separate gestures, so separate undo steps. */
+const MERGE_WINDOW_MS = 1000
 
 export function createStore(initial: Project, save?: (p: Project) => Promise<void>): Store {
   let project = initial
@@ -56,6 +58,7 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
   let dirty = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastMergeKey: string | null = null
+  let lastEditAt = 0
   let state: StoreState
   const listeners = new Set<() => void>()
 
@@ -148,7 +151,13 @@ export function createStore(initial: Project, save?: (p: Project) => Promise<voi
     edit(fn, mergeKey) {
       const next = fn(project)
       if (next === project) return
-      const merging = mergeKey !== undefined && mergeKey === lastMergeKey && past.length > 0
+      const now = Date.now()
+      const merging =
+        mergeKey !== undefined &&
+        mergeKey === lastMergeKey &&
+        past.length > 0 &&
+        now - lastEditAt <= MERGE_WINDOW_MS
+      lastEditAt = now
       if (!merging) past = [...past, project].slice(-HISTORY_LIMIT)
       lastMergeKey = mergeKey ?? null
       future = []

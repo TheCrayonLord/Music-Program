@@ -77,3 +77,50 @@ test('Clear empties this track in this pattern', async () => {
   expect(hits(store, 'kick').some(Boolean)).toBe(false)
   expect(hits(store, 'snare').some(Boolean)).toBe(false)
 })
+
+// --- review fixes ---
+
+test('a touch tap toggles once', () => {
+  const { store } = renderApp()
+  fireEvent.pointerDown(cell('Kick', 2), { pointerId: 2, pointerType: 'touch', button: 0 })
+  fireEvent.pointerUp(cell('Kick', 2), { pointerId: 2, pointerType: 'touch' })
+  fireEvent.click(cell('Kick', 2), { detail: 1 })
+  expect(hits(store, 'kick')[2]).toBe(true)
+})
+
+test('a keyboard press toggles', () => {
+  const { store } = renderApp()
+  fireEvent.click(cell('Kick', 2), { detail: 0 })
+  expect(hits(store, 'kick')[2]).toBe(true)
+  fireEvent.click(cell('Kick', 2), { detail: 0 })
+  expect(hits(store, 'kick')[2]).toBe(false)
+})
+
+test('a right-click toggles nothing', () => {
+  const { store } = renderApp()
+  fireEvent.pointerDown(cell('Kick', 2), { pointerId: 1, button: 2 })
+  expect(hits(store, 'kick')[2]).not.toBe(true)
+})
+
+test('after a paint drag, the next keyboard press or touch tap still works', () => {
+  const { store } = renderApp()
+  fireEvent.pointerDown(cell('Snare', 0), { pointerId: 1, button: 0 })
+  fireEvent.pointerEnter(cell('Snare', 1), { pointerId: 1, buttons: 1 })
+  fireEvent.pointerUp(window, { pointerId: 1 }) // released on another cell: no click follows
+  fireEvent.click(cell('Kick', 5), { detail: 0 })
+  expect(hits(store, 'kick')[5]).toBe(true)
+  fireEvent.pointerDown(cell('Snare', 8), { pointerId: 1, button: 0 })
+  fireEvent.pointerUp(window, { pointerId: 1 })
+  fireEvent.pointerDown(cell('Kick', 6), { pointerId: 2, pointerType: 'touch', button: 0 })
+  fireEvent.click(cell('Kick', 6), { detail: 1 })
+  expect(hits(store, 'kick')[6]).toBe(true)
+})
+
+test('hovering with no button held does not paint, even if the release was never seen', () => {
+  const { store } = renderApp()
+  fireEvent.pointerDown(cell('Snare', 0), { pointerId: 1, button: 0 })
+  // The pointerup was lost (window switch); the mouse comes back with no button down.
+  fireEvent.pointerEnter(cell('Snare', 1), { pointerId: 1, buttons: 0 })
+  fireEvent.pointerEnter(cell('Snare', 2), { pointerId: 1, buttons: 1 })
+  expect(hits(store, 'snare').slice(0, 3)).toEqual([true, false, false])
+})

@@ -69,6 +69,8 @@ export interface Track {
   solo: boolean
   reverbSend: number
   delaySend: number
+  /** Drum tracks: level of each sound, 0 to 1. A sound that is not listed is at full level. */
+  voiceLevels?: Partial<Record<DrumVoice, number>>
 }
 
 export interface Note {
@@ -100,6 +102,8 @@ export interface Project {
   name: string
   bpm: number
   swing: number
+  /** Overall output level, 0 to 1. Absent (older projects) means full. */
+  masterVolume?: number
   tracks: Track[]
   patterns: Pattern[]
   /** Pattern ids, played in order. */

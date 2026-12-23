@@ -258,3 +258,9 @@ test('in Song mode Play starts from the selected block', async () => {
   await user.click(screen.getByRole('button', { name: 'Play' }))
   expect(engine.play).toHaveBeenCalledWith('song', project.patterns[1].id, 1)
 })
+
+test('the master volume slider changes the project', () => {
+  const { store } = renderApp()
+  fireEvent.change(screen.getByRole('slider', { name: 'Master volume' }), { target: { value: '0.4' } })
+  expect(store.getState().project.masterVolume).toBe(0.4)
+})

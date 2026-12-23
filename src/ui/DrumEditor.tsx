@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef } from 'react'
-import { hitLevel, setHit, setPatternLength } from '../model/project'
-import { DRUM_VOICES, PATTERN_LENGTHS, STRENGTH_VELOCITY } from '../model/types'
+import { hitLevel, setHit, setPatternLength, voiceLevel } from '../model/project'
+import { DEFAULT_VELOCITY, DRUM_VOICES, PATTERN_LENGTHS, STRENGTH_VELOCITY } from '../model/types'
 import type { DrumVoice, Strength } from '../model/types'
 import { RadioGroup } from './RadioGroup'
 import { useStore, useStoreApi } from '../state/store'
@@ -112,13 +112,22 @@ export function DrumEditor() {
     [store, levelAt],
   )
 
+  /** The level this drum sound is mixed at in the track's settings. */
+  const mixOf = useCallback(
+    (voice: DrumVoice) => {
+      const track = store.getState().project.tracks.find((t) => t.id === trackId)
+      return track ? voiceLevel(track, voice) : 1
+    },
+    [store, trackId],
+  )
+
   const setCell = useCallback(
     (voice: DrumVoice, step: number, level: 0 | Strength, key?: string) => {
       if (levelAt(voice, step) === level) return
       store.edit((p) => setHit(p, patternId, trackId, voice, step, level), key)
-      if (level !== 0) engine.preview(trackId, { voice, velocity: STRENGTH_VELOCITY[level] })
+      if (level !== 0) engine.preview(trackId, { voice, velocity: STRENGTH_VELOCITY[level] * mixOf(voice) })
     },
-    [store, engine, levelAt, patternId, trackId],
+    [store, engine, levelAt, mixOf, patternId, trackId],
   )
 
   const onDown = useCallback(
@@ -179,7 +188,9 @@ export function DrumEditor() {
               <button
                 className="voice"
                 aria-label={`Preview ${VOICE_LABELS[voice]}`}
-                onClick={() => engine.preview(trackId, { voice })}
+                onClick={() =>
+                  engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * mixOf(voice) })
+                }
               >
                 {VOICE_LABELS[voice]}
               </button>

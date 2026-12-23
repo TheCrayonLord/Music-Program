@@ -1264,3 +1264,15 @@ button.primary {
   opacity: 0;
   overflow: hidden;
 }
+
+/* Master volume sits beside swing and shares its look. */
+.swing.master input {
+  accent-color: #e8e9ee;
+}
+
+@media (max-width: 799px) {
+  .swing.master input,
+  .swing input {
+    width: 56px;
+  }
+}

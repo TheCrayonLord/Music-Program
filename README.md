@@ -7,7 +7,8 @@ installed to the home screen.
 ## Using it
 
 - **Tracks** are drum kits or synths. Tap a track to edit what it plays; use the slider for
-  volume, **M** to mute, **S** to solo, and ⚙ for its sound and effects.
+  volume, **M** to mute, **S** to solo, and ⚙ for its sound and effects. For a drum track, ⚙
+  also has a level slider for each drum sound. **Vol** at the top is the overall volume.
 - **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose
   whether new hits are soft, normal or loud.
 - **Synth tracks** have a piano roll: tap to add a note, drag it to move it, drag its right end

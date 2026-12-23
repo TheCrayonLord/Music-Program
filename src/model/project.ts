@@ -123,7 +123,9 @@ function isTrack(v: unknown): boolean {
     isNum(v.delaySend) &&
     typeof v.mute === 'boolean' &&
     typeof v.solo === 'boolean' &&
-    (v.kind === 'drums' || isSynthParams(v.params))
+    (v.kind === 'drums' || isSynthParams(v.params)) &&
+    (v.voiceLevels === undefined ||
+      (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum)))
   )
 }
 
@@ -188,6 +190,7 @@ export function isProject(value: unknown): value is Project {
   if (!isNum(value.bpm) || value.bpm < BPM_MIN || value.bpm > BPM_MAX) return false
   if (!isNum(value.swing) || value.swing < 0 || value.swing > SWING_MAX) return false
   if (!isNum(value.updatedAt)) return false
+  if (value.masterVolume !== undefined && !isNum(value.masterVolume)) return false
   const { tracks, patterns, arrangement } = value
   if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > MAX_TRACKS) return false
   if (!tracks.every(isTrack)) return false
@@ -227,6 +230,16 @@ export function sanitizeProject(p: Project): Project {
     solo: t.solo,
     reverbSend: clamp(t.reverbSend, 0, 1),
     delaySend: clamp(t.delaySend, 0, 1),
+    ...(t.kind === 'drums' && t.voiceLevels
+      ? {
+          voiceLevels: Object.fromEntries(
+            DRUM_VOICES.filter((v) => Object.hasOwn(t.voiceLevels!, v)).map((v) => [
+              v,
+              clamp(t.voiceLevels![v]!, 0, 1),
+            ]),
+          ),
+        }
+      : {}),
   }))
 
   const patterns: Pattern[] = p.patterns.map((pat, i) => {
@@ -274,6 +287,7 @@ export function sanitizeProject(p: Project): Project {
     name: p.name.trim().slice(0, 60) || 'Untitled',
     bpm: clamp(Math.round(p.bpm), BPM_MIN, BPM_MAX),
     swing: clamp(p.swing, 0, SWING_MAX),
+    ...(p.masterVolume === undefined ? {} : { masterVolume: clamp(p.masterVolume, 0, 1) }),
     tracks,
     patterns,
     arrangement: p.arrangement.map((id) => patternIds.get(id)!).filter(Boolean),
@@ -315,6 +329,34 @@ export function setSwing(p: Project, swing: number): Project {
   if (!Number.isFinite(swing)) return p
   const next = clamp(swing, 0, SWING_MAX)
   return next === p.swing ? p : { ...p, swing: next }
+}
+
+/** Overall output level, 0 to 1. */
+export function setMasterVolume(p: Project, volume: number): Project {
+  if (!Number.isFinite(volume)) return p
+  const next = clamp(volume, 0, 1)
+  return next === (p.masterVolume ?? 1) ? p : { ...p, masterVolume: next }
+}
+
+/** The level of one sound of a drum track, 0 to 1; full unless it has been turned down. */
+export function voiceLevel(track: Track, voice: DrumVoice): number {
+  const level = track.voiceLevels?.[voice]
+  return typeof level === 'number' && Number.isFinite(level) ? clamp(level, 0, 1) : 1
+}
+
+export function setVoiceLevel(
+  p: Project,
+  trackId: string,
+  voice: DrumVoice,
+  level: number,
+): Project {
+  const track = findTrack(p, trackId)
+  if (!track || track.kind !== 'drums') return p
+  if (!DRUM_VOICES.includes(voice) || !Number.isFinite(level)) return p
+  const next = clamp(level, 0, 1)
+  if (next === voiceLevel(track, voice)) return p
+  const changed: Track = { ...track, voiceLevels: { ...track.voiceLevels, [voice]: next } }
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
 }
 
 export function renameProject(p: Project, name: string): Project {

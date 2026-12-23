@@ -1,5 +1,7 @@
 interface KnobProps {
   label: string
+  /** Text shown beside the slider when it should be shorter than the accessible label. */
+  shown?: string
   value: number
   min: number
   max: number
@@ -11,12 +13,12 @@ interface KnobProps {
 }
 
 /** A labelled slider. Native range inputs work with mouse, touch and keyboard alike. */
-export function Knob({ label, value, min, max, step, log, format, onChange }: KnobProps) {
+export function Knob({ label, shown, value, min, max, step, log, format, onChange }: KnobProps) {
   const toPos = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : v)
   const fromPos = (pos: number) => (log ? min * (max / min) ** pos : pos)
   return (
     <label className="knob">
-      <span className="knob-label">{label}</span>
+      <span className="knob-label">{shown ?? label}</span>
       <input
         type="range"
         aria-label={label}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { setBpm, setSwing } from '../model/project'
+import { setBpm, setMasterVolume, setSwing } from '../model/project'
 import { BPM_MAX, BPM_MIN, SWING_MAX } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { usePlayback } from './playback'
@@ -53,6 +53,7 @@ export function Transport() {
   const store = useStoreApi()
   const name = useStore((s) => s.project.name)
   const swing = useStore((s) => s.project.swing)
+  const masterVolume = useStore((s) => s.project.masterVolume ?? 1)
   const mode = useStore((s) => s.ui.mode)
   const canUndo = useStore((s) => s.canUndo)
   const canRedo = useStore((s) => s.canRedo)
@@ -88,6 +89,20 @@ export function Transport() {
           step={0.01}
           value={swing}
           onChange={(e) => store.edit((p) => setSwing(p, Number(e.target.value)), 'swing')}
+        />
+      </label>
+      <label className="swing master">
+        <span>Vol</span>
+        <input
+          type="range"
+          aria-label="Master volume"
+          min={0}
+          max={1}
+          step={0.01}
+          value={masterVolume}
+          onChange={(e) =>
+            store.edit((p) => setMasterVolume(p, Number(e.target.value)), 'master-volume')
+          }
         />
       </label>
       <div className="history">

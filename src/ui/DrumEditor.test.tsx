@@ -52,7 +52,7 @@ test('the cell in the column reported by onStep has the playhead class', async (
 test('tapping a voice label previews that voice', async () => {
   const { user, engine, store } = renderApp()
   await user.click(screen.getByRole('button', { name: 'Preview Snare' }))
-  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'snare' })
+  expect(engine.preview).toHaveBeenCalledWith(store.getState().project.tracks[0].id, { voice: 'snare', velocity: 0.8 })
 })
 
 test('dragging across cells paints them all, as one undo step', async () => {

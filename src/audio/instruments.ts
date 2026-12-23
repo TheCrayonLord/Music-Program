@@ -227,9 +227,12 @@ function buildSynth(
  * Builds the whole audio graph for a project in the current Tone context, so it must be
  * called inside the context it will play in (the live one, or inside Tone.Offline).
  */
+/** Output gain at full master volume; the limiter after it catches the peaks. */
+const MASTER_GAIN = 1.4
+
 export function buildRig(p: Project): Rig {
   const limiter = new Tone.Limiter(-1).toDestination()
-  const master = new Tone.Gain(1.4).connect(limiter)
+  const master = new Tone.Gain(MASTER_GAIN).connect(limiter)
   const reverb = new Tone.Convolver({ url: impulseResponse(2.5), normalize: true }).connect(master)
   const reverbLevel = new Tone.Gain(0.6).connect(reverb)
   const delay = new Tone.FeedbackDelay({
@@ -280,6 +283,8 @@ export function buildRig(p: Project): Rig {
       }
     },
     sync(project) {
+      // Squared, like track volume, so the slider feels even from quiet to loud.
+      set(master.gain, MASTER_GAIN * (project.masterVolume ?? 1) ** 2)
       const audible = audibleTrackIds(project)
       const seen = new Set<string>()
       for (const track of project.tracks) {

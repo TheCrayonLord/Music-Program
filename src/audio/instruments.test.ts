@@ -78,3 +78,15 @@ test('releaseAll replaces the synth so queued releases and attacks cannot fire l
   expect(second.triggerAttackRelease).toHaveBeenCalledTimes(1)
   expect(first.triggerAttackRelease).toHaveBeenCalledTimes(1)
 })
+
+test('master volume scales the output, and follows later changes', async () => {
+  const { setMasterVolume } = await import('../model/project')
+  h.made.Gain = []
+  const p = createProject()
+  const rig = buildRig(setMasterVolume(p, 0.5))
+  const master = h.made.Gain[0]
+  const level = () => master.gain.rampTo.mock.calls.at(-1)?.[0] ?? master.gain.value
+  expect(level()).toBeCloseTo(1.4 * 0.25)
+  rig.sync(p)
+  expect(level()).toBeCloseTo(1.4)
+})

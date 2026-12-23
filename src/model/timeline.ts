@@ -1,4 +1,4 @@
-import { audibleTrackIds, hitLevel } from './project'
+import { audibleTrackIds, hitLevel, voiceLevel } from './project'
 import { DRUM_VOICES, STRENGTH_VELOCITY } from './types'
 import type { DrumVoice, Project } from './types'
 
@@ -19,8 +19,15 @@ export function stepTriggers(p: Project, patternId: string, step: number): Trigg
       if (!hits) continue
       for (const voice of DRUM_VOICES) {
         const level = hitLevel(pattern, track.id, voice, step)
-        if (level !== 0) {
-          out.push({ trackId: track.id, kind: 'drum', voice, velocity: STRENGTH_VELOCITY[level] })
+        const mix = voiceLevel(track, voice)
+        // A sound turned all the way down is skipped rather than triggered silently.
+        if (level !== 0 && mix > 0) {
+          out.push({
+            trackId: track.id,
+            kind: 'drum',
+            voice,
+            velocity: STRENGTH_VELOCITY[level] * mix,
+          })
         }
       }
     } else {

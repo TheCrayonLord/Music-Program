@@ -138,3 +138,19 @@ test('Duplicate at the track limit is unavailable and leaves the selection alone
   expect(screen.getByRole('button', { name: 'Duplicate track' })).toBeDisabled()
   expect(store.getState().ui.trackId).toBe(p.tracks[1].id)
 })
+
+// --- drum sound levels ---
+
+test('a drum track has a level slider for each of its sounds', async () => {
+  const { store, engine, id } = await openSettings('Drums')
+  expect(screen.getAllByRole('slider', { name: /level$/ })).toHaveLength(8)
+  fireEvent.change(screen.getByRole('slider', { name: 'Hat level' }), { target: { value: '0.3' } })
+  expect(store.getState().project.tracks[0].voiceLevels?.closedHat).toBe(0.3)
+  // You hear the sound at its new level as you move the slider.
+  expect(engine.preview).toHaveBeenLastCalledWith(id, { voice: 'closedHat', velocity: expect.closeTo(0.24) })
+})
+
+test('synth tracks have no drum sound levels', async () => {
+  await openSettings('Bass')
+  expect(screen.queryByRole('slider', { name: /level$/ })).not.toBeInTheDocument()
+})

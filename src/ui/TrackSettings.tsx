@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { SYNTH_PRESETS } from '../audio/presets'
-import { duplicateTrack, moveTrack, removeTrack, updateTrack } from '../model/project'
+import {
+  duplicateTrack,
+  moveTrack,
+  removeTrack,
+  setVoiceLevel,
+  updateTrack,
+  voiceLevel,
+} from '../model/project'
 import {
   ATTACK_MAX,
   ATTACK_MIN,
   CUTOFF_MAX,
   CUTOFF_MIN,
+  DEFAULT_VELOCITY,
   DRUM_KITS_LIST,
+  DRUM_VOICES,
   RELEASE_MAX,
   MAX_TRACKS,
   RELEASE_MIN,
   SYNTH_PRESET_LIST,
 } from '../model/types'
-import type { DrumKit, SynthParams, SynthPreset, Track, Wave } from '../model/types'
+import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { Knob } from './Knob'
-import { PRESET_LABELS } from './labels'
+import { PRESET_LABELS, VOICE_LABELS } from './labels'
+import { usePlayback } from './playback'
 import { RadioGroup } from './RadioGroup'
 
 const WAVES: { value: Wave; label: string }[] = [
@@ -70,6 +80,15 @@ export function TrackSettings() {
     (s) => s.project.tracks.find((t) => t.id === s.ui.trackId) ?? s.project.tracks[0],
   )
   const canDelete = useStore((s) => s.project.tracks.length > 1)
+  const { engine } = usePlayback()
+  // Let the sound be heard at its new level while the slider moves, but not as a machine gun.
+  const lastPreview = useRef(0)
+  const previewVoice = (voice: DrumVoice, level: number) => {
+    const now = Date.now()
+    if (level <= 0 || now - lastPreview.current < 120) return
+    lastPreview.current = now
+    engine.preview(track.id, { voice, velocity: DEFAULT_VELOCITY * level })
+  }
   const count = useStore((s) => s.project.tracks.length)
   const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
 
@@ -167,6 +186,28 @@ export function TrackSettings() {
             format={seconds}
             onChange={(release) => setParam({ release }, 'release')}
           />
+        </>
+      )}
+
+      {track.kind === 'drums' && (
+        <>
+          <h3>Sound levels</h3>
+          {DRUM_VOICES.map((voice) => (
+            <Knob
+              key={voice}
+              label={`${VOICE_LABELS[voice]} level`}
+              shown={VOICE_LABELS[voice]}
+              min={0}
+              max={1}
+              step={0.01}
+              value={voiceLevel(track, voice)}
+              format={percent}
+              onChange={(level) => {
+                store.edit((p) => setVoiceLevel(p, track.id, voice, level), `voice:${voice}:${track.id}`)
+                previewVoice(voice, level)
+              }}
+            />
+          ))}
         </>
       )}
 

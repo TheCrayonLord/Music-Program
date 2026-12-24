@@ -1825,3 +1825,8 @@ button.primary {
     display: none;
   }
 }
+
+.curve-in-use {
+  color: var(--accent);
+  font-size: 12px;
+}

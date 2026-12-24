@@ -142,3 +142,12 @@ test('automationAt gives each curve value on a step and the one it heads towards
   expect(automationAt(q, pat, 15)[0]).toMatchObject({ value: 1, next: 1 })
   expect(automationAt(q, 'nope', 0)).toEqual([])
 })
+
+test('lengthening a pattern carries each curve on at the level it ended on', () => {
+  const { p, pat, bass } = setup()
+  const q = setPatternLength(shapeCurve(p, pat, bass, 'volume', 'fall'), pat, 32)
+  const curve = curveOf(q.patterns[0], bass, 'volume')!
+  expect(curve[15]).toBe(0)
+  expect(curve[16]).toBe(0)
+  expect(curve[63]).toBe(0)
+})

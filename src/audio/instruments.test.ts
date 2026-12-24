@@ -9,6 +9,8 @@ const h = vi.hoisted(() => {
       gain = {
         value: 0,
         rampTo: vi.fn(),
+        linearRampTo: vi.fn(),
+        cancelAndHoldAtTime: vi.fn(),
         cancelScheduledValues: vi.fn(),
         setValueAtTime: vi.fn(),
         linearRampToValueAtTime: vi.fn(),
@@ -17,6 +19,7 @@ const h = vi.hoisted(() => {
       frequency = {
         value: 0,
         rampTo: vi.fn(),
+        cancelAndHoldAtTime: vi.fn(),
         cancelScheduledValues: vi.fn(),
         setValueAtTime: vi.fn(),
         linearRampToValueAtTime: vi.fn(),
@@ -26,6 +29,7 @@ const h = vi.hoisted(() => {
       pan = {
         value: 0,
         rampTo: vi.fn(),
+        cancelAndHoldAtTime: vi.fn(),
         cancelScheduledValues: vi.fn(),
         setValueAtTime: vi.fn(),
         linearRampToValueAtTime: vi.fn(),
@@ -62,6 +66,7 @@ const h = vi.hoisted(() => {
 })
 
 vi.mock('tone', () => ({
+  now: () => 5,
   Gain: h.node('Gain'),
   Filter: h.node('Filter'),
   Limiter: h.node('Limiter'),
@@ -290,7 +295,8 @@ test('each track has a three-band EQ that follows the project', async () => {
   expect(bands).toHaveLength(6)
   expect(bands.slice(0, 3).map((f: any) => f.gain.value)).toEqual([6, 0, -3])
   rig.sync(setEq(p, base.tracks[0].id, 'mid', 4))
-  expect(bands[1].gain.rampTo).toHaveBeenLastCalledWith(4, expect.any(Number))
+  // Decibels cross zero, which only a straight-line ramp can do without a jump.
+  expect(bands[1].gain.linearRampTo).toHaveBeenLastCalledWith(4, expect.any(Number))
 })
 
 test('a volume curve glides a gain of its own from each step to the next', () => {
@@ -349,5 +355,23 @@ test('tone and pan curves take over the knob, and hand back when the curve ends 
 
   rig.automate([{ trackId: bass, target: 'pan', value: 1, next: 1 }], 1.25, 0.125)
   rig.releaseAll()
-  expect(panner.pan.rampTo).toHaveBeenLastCalledWith(0.3, expect.any(Number))
+  // From wherever the curve had it, not from a reset.
+  expect(panner.pan.cancelAndHoldAtTime).toHaveBeenCalled()
+  expect(panner.pan.linearRampToValueAtTime.mock.calls.at(-1)![0]).toBe(0.3)
+})
+
+test('a track rebuilt while its curve plays starts the curve afresh on the new nodes', async () => {
+  const { updateTrack } = await import('../model/project')
+  h.made.Gain = []
+  const p = createProject()
+  const drums = p.tracks[0].id
+  const rig = buildRig(p)
+  const point = { trackId: drums, target: 'volume', value: 0, next: 0 } as const
+  rig.automate([point], 1, 0.125)
+  const before = h.made.Gain.length
+  rig.sync(updateTrack(p, drums, { preset: '808' })) // a new kit means new nodes
+  rig.automate([point], 1.125, 0.125)
+  const fresh = h.made.Gain.slice(before).filter((g: any) => g.gain.setValueAtTime.mock.calls.length)
+  expect(fresh).toHaveLength(1)
+  expect(fresh[0].gain.setValueAtTime).toHaveBeenCalledWith(0, 1.125)
 })

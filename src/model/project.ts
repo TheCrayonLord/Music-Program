@@ -831,9 +831,26 @@ export function removePattern(p: Project, patternId: string): Project {
 
 export function setPatternLength(p: Project, patternId: string, length: PatternLength): Project {
   if (length !== 16 && length !== 32 && length !== 64) return p
-  return mapPattern(p, patternId, (pat) =>
-    pat.lengthSteps === length ? pat : { ...pat, lengthSteps: length },
-  )
+  return mapPattern(p, patternId, (pat) => {
+    if (pat.lengthSteps === length) return pat
+    const next: Pattern = { ...pat, lengthSteps: length }
+    if (pat.curves && length > pat.lengthSteps) {
+      // A longer pattern carries each curve on at the level it ended on.
+      const from = pat.lengthSteps
+      next.curves = Object.fromEntries(
+        Object.entries(pat.curves).map(([trackId, byTarget]) => [
+          trackId,
+          Object.fromEntries(
+            Object.entries(byTarget).map(([target, values]) => [
+              target,
+              values.map((v, i) => (i >= from ? values[from - 1] : v)),
+            ]),
+          ),
+        ]),
+      )
+    }
+    return next
+  })
 }
 
 export function clearPatternTrack(p: Project, patternId: string, trackId: string): Project {

@@ -363,6 +363,7 @@ export function buildRig(p: Project): Rig {
 
   type Ramped = {
     cancelScheduledValues(time: number): unknown
+    cancelAndHoldAtTime(time: number): unknown
     setValueAtTime(value: number, time: number): unknown
     linearRampToValueAtTime(value: number, time: number): unknown
     exponentialRampToValueAtTime?(value: number, time: number): unknown
@@ -501,6 +502,8 @@ export function buildRig(p: Project): Rig {
         if (nodes && nodes.key !== key) {
           nodes.dispose()
           nodes = undefined
+          // Its curves start afresh on the new nodes.
+          for (const target of ['volume', 'tone', 'pan']) automated.delete(`${track.id}:${target}`)
         }
         if (!nodes) {
           nodes = buildTrack(track, key)
@@ -529,9 +532,12 @@ export function buildRig(p: Project): Rig {
           set(nodes.toneHigh.frequency, tone.highpass)
         }
         const eq = track.eq ?? { low: 0, mid: 0, high: 0 }
-        set(nodes.eq[0].gain, eq.low)
-        set(nodes.eq[1].gain, eq.mid)
-        set(nodes.eq[2].gain, eq.high)
+        // Decibels pass through zero, which only a straight-line ramp does without a jump.
+        const bands = [eq.low, eq.mid, eq.high]
+        nodes.eq.forEach((band, i) => {
+          if (first) band.gain.value = bands[i]
+          else band.gain.linearRampTo(bands[i], 0.02)
+        })
         set(nodes.reverbSend.gain, track.reverbSend)
         set(nodes.delaySend.gain, track.delaySend)
       }
@@ -551,13 +557,15 @@ export function buildRig(p: Project): Rig {
       for (const nodes of tracks.values()) nodes.releaseAll()
       // Stopped: every setting a curve was moving goes back to its knob.
       for (const key of automated) {
-        const at = key.lastIndexOf(':')
-        const nodes = tracks.get(key.slice(0, at))
-        const target = key.slice(at + 1) as CurveTarget
+        const colon = key.lastIndexOf(':')
+        const nodes = tracks.get(key.slice(0, colon))
+        const target = key.slice(colon + 1) as CurveTarget
         if (!nodes) continue
+        const at = Tone.now()
         for (const { param, of } of curveParams(nodes, target)) {
-          param.cancelScheduledValues(0)
-          param.rampTo(of(baseOf(nodes, target)), 0.02)
+          // From wherever the curve had it, so there is no jump.
+          param.cancelAndHoldAtTime(at)
+          param.linearRampToValueAtTime(of(baseOf(nodes, target)), at + 0.05)
         }
       }
       automated = new Set()

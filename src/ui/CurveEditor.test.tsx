@@ -68,3 +68,26 @@ test('the list shows which curves exist, and drum tracks have curves too', async
   expect(screen.getByRole('option', { name: 'Tone ●' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Volume' })).toBeInTheDocument()
 })
+
+test('a hidden curve still shows that it is there', async () => {
+  const { user } = await openCurve('Volume')
+  expect(screen.queryByText(/in use/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Fall' }))
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Curve' }), 'Hidden')
+  expect(screen.getByText('Volume curve in use')).toBeInTheDocument()
+})
+
+test('a second finger on the lane does not join the stroke', async () => {
+  const { lane, curve } = await openCurve('Volume')
+  fireEvent.pointerDown(lane, { clientX: 5, clientY: 50, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(lane, { clientX: 155, clientY: 0, pointerId: 2 })
+  expect(curve('volume')![15]).toBe(1) // untouched: still the starting level
+  expect(curve('volume')![8]).toBe(1)
+})
+
+test('the line is drawn where it is heard: each value at the start of its step', async () => {
+  const { user, lane } = await openCurve('Volume')
+  await user.click(screen.getByRole('button', { name: 'Fall' }))
+  const points = lane.querySelector('polyline')!.getAttribute('points')!
+  expect(points.startsWith('0,0.00 ')).toBe(true)
+})

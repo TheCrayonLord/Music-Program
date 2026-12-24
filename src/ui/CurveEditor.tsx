@@ -29,7 +29,7 @@ export function CurveEditor() {
   const pos = useStepPosition()
   const [target, setTarget] = useState<CurveTarget | ''>('')
   /** The stroke being drawn: where the finger last was, and the undo step it belongs to. */
-  const stroke = useRef<{ last: CurvePoint; key: string } | null>(null)
+  const stroke = useRef<{ last: CurvePoint; key: string; pointer: number } | null>(null)
 
   // A finger lifted outside the lane still ends the stroke.
   useEffect(() => {
@@ -47,6 +47,8 @@ export function CurveEditor() {
   if (!pattern || !track) return null
   const steps = pattern.lengthSteps
   const values = target ? curveOf(pattern, trackId, target) : undefined
+  // Said even when the lane is hidden, so a fade nobody can see is never a mystery.
+  const inUse = CURVE_TARGETS.filter((t) => curveOf(pattern, trackId, t))
 
   const pointAt = (e: React.PointerEvent<HTMLElement>, t: CurveTarget): CurvePoint => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -67,11 +69,12 @@ export function CurveEditor() {
     // Heights in the drawing run 0 (top) to 100 (bottom).
     const y = (v: number) => ((max - v) / (max - min)) * 100
     const base = y(curveBase(track, target))
+    // Each value sits at the start of its step, which is when it is heard; the last one holds.
     const line = values
-      ? values
-          .slice(0, steps)
-          .map((v, i) => `${i + 0.5},${y(v).toFixed(2)}`)
-          .join(' ')
+      ? [
+          ...values.slice(0, steps).map((v, i) => `${i},${y(v).toFixed(2)}`),
+          `${steps},${y(values[steps - 1]).toFixed(2)}`,
+        ].join(' ')
       : ''
     const playing = pos && pos.patternId === patternId ? pos.step : null
     lane = (
@@ -85,14 +88,15 @@ export function CurveEditor() {
           role="img"
           aria-label={`${NAMES[target]} curve for ${track.name}${values ? '' : ': none drawn'}`}
           onPointerDown={(e) => {
-            if (e.button !== 0) return
+            if (e.button !== 0 || stroke.current) return
             e.currentTarget.setPointerCapture?.(e.pointerId)
             const point = pointAt(e, target)
-            stroke.current = { last: point, key: `curve:${++strokes}` }
+            stroke.current = { last: point, key: `curve:${++strokes}`, pointer: e.pointerId }
             draw(target, point, point, stroke.current.key)
           }}
           onPointerMove={(e) => {
-            if (!stroke.current) return
+            // Only the finger that started the stroke draws.
+            if (!stroke.current || stroke.current.pointer !== e.pointerId) return
             const point = pointAt(e, target)
             draw(target, stroke.current.last, point, stroke.current.key)
             stroke.current.last = point
@@ -114,7 +118,7 @@ export function CurveEditor() {
               <>
                 <polygon
                   className="curve-fill"
-                  points={`0.5,${y(target === 'volume' ? min : 0)} ${line} ${steps - 0.5},${y(target === 'volume' ? min : 0)}`}
+                  points={`0,${y(target === 'volume' ? min : 0)} ${line} ${steps},${y(target === 'volume' ? min : 0)}`}
                 />
                 <polyline className="curve-line" points={line} />
               </>
@@ -171,6 +175,11 @@ export function CurveEditor() {
             </button>
             <span className="curve-hint">Drag in the lane to draw</span>
           </>
+        )}
+        {!target && inUse.length > 0 && (
+          <span className="curve-in-use">
+            {inUse.map((t) => NAMES[t]).join(', ')} curve{inUse.length > 1 ? 's' : ''} in use
+          </span>
         )}
       </div>
       {lane}

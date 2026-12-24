@@ -1,0 +1,1977 @@
+:root {
+  --bg: #121318;
+  --panel: #1b1d25;
+  --panel-2: #252833;
+  --line: #333746;
+  --text: #eceef4;
+  --dim: #9aa0b4;
+  --accent: #ff8a3d;
+  --accent-ink: #1a1206;
+  --danger: #ff5d6c;
+  --solo: #ffd166;
+  --tap: 44px;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--dim);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+  min-height: var(--tap);
+  margin: 0;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- frame ---------- */
+
+.app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  grid-template-areas: 'transport' 'banner' 'workspace' 'arrangement';
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.transport {
+  grid-area: transport;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.play {
+  width: 56px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.play.playing {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+
+.tempo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tempo input {
+  width: 3.2em;
+  min-height: var(--tap);
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+}
+
+.tempo-unit {
+  color: var(--dim);
+  font-size: 0.75rem;
+}
+
+.mode {
+  display: flex;
+}
+
+.mode button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.mode button:last-child {
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+}
+
+.mode button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.swing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+
+.swing input {
+  width: 90px;
+}
+
+.history {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.history button {
+  font-size: 1.2rem;
+}
+
+.project-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 40vw;
+}
+
+.project-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner {
+  grid-area: banner;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #4a1d24;
+  border-bottom: 1px solid var(--danger);
+  font-size: 0.9rem;
+}
+
+.banner span {
+  flex: 1;
+}
+
+.workspace {
+  grid-area: workspace;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pane.editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Narrow screens show one pane at a time. */
+.app[data-screen='main'] .pane.editor,
+.app[data-screen='projects'] .pane.editor,
+.app[data-screen='editor'] .pane.tracks,
+.app[data-screen='settings'] .pane.tracks,
+.app[data-screen='settings'] .pane.editor {
+  display: none;
+}
+
+@media (min-width: 800px) {
+  .workspace {
+    grid-template-columns: 360px minmax(0, 1fr);
+  }
+
+  .app[data-screen='settings'] .workspace {
+    grid-template-columns: 360px minmax(0, 1fr) 320px;
+  }
+
+  .app .pane.tracks,
+  .app[data-screen] .pane.tracks {
+    display: block;
+    border-right: 1px solid var(--line);
+  }
+
+  .app .pane.editor,
+  .app[data-screen] .pane.editor {
+    display: flex;
+  }
+
+  .pane.settings {
+    border-left: 1px solid var(--line);
+  }
+
+  .back {
+    display: none;
+  }
+}
+
+/* ---------- track list ---------- */
+
+.track-list {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: 'open mute solo gear' 'volume volume volume volume';
+  gap: 4px 6px;
+  align-items: center;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--track);
+  border-radius: 12px;
+}
+
+.track.selected {
+  border-color: var(--track);
+  background: var(--panel-2);
+}
+
+.track-open {
+  grid-area: open;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.track-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  gap: 1px;
+  height: 10px;
+}
+
+.mini i {
+  background: #2c303d;
+  border-radius: 2px;
+}
+
+.mini i.beat {
+  background: #3a3f50;
+}
+
+.mini i.on {
+  background: var(--track);
+}
+
+.track-volume {
+  grid-area: volume;
+  width: 100%;
+  min-height: var(--tap);
+  /* A vertical swipe over the slider scrolls the list instead of changing the volume. */
+  touch-action: pan-y;
+  accent-color: var(--track);
+}
+
+.flag {
+  padding: 0;
+  font-weight: 700;
+}
+
+.flag.mute {
+  grid-area: mute;
+}
+
+.flag.solo {
+  grid-area: solo;
+}
+
+.flag.gear {
+  grid-area: gear;
+  font-weight: 400;
+}
+
+.flag.mute.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #1d0508;
+}
+
+.flag.solo.on {
+  background: var(--solo);
+  border-color: var(--solo);
+  color: #231a02;
+}
+
+.add-track-button {
+  width: 100%;
+  border-style: dashed;
+  color: var(--dim);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* ---------- editors (shared) ---------- */
+
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.length {
+  display: flex;
+}
+
+.length button {
+  border-radius: 0;
+  border-left-width: 0;
+}
+
+.length button:first-child {
+  border-radius: 10px 0 0 10px;
+  border-left-width: 1px;
+}
+
+.length button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.length button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.editor-tools > button:last-child {
+  margin-left: auto;
+}
+
+/* ---------- drum editor ---------- */
+
+.drum-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.drum-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+.drum-grid {
+  --cell-min: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 8px 8px 0;
+  min-width: max-content;
+  width: 100%;
+}
+
+.drum-grid[data-steps='32'],
+.drum-grid[data-steps='64'] {
+  --cell-min: 32px;
+}
+
+.drum-row {
+  display: grid;
+  grid-template-columns: 78px repeat(var(--steps), minmax(var(--cell-min), 1fr));
+  gap: 3px;
+}
+
+.voice {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+  background: var(--panel);
+  font-size: 0.8rem;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border-radius: 6px;
+  background: #23262f;
+  border-color: #2c303c;
+}
+
+.cell.alt {
+  background: #2b2f3b;
+}
+
+.cell.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cell.playhead {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+@media (max-width: 799px) {
+  /* Squares wide enough for a fingertip; the grid scrolls sideways past the drum names. */
+  .drum-grid,
+  .drum-grid[data-steps] {
+    --cell-min: 36px;
+  }
+
+  .drum-row {
+    grid-template-columns: 62px repeat(var(--steps), minmax(var(--cell-min), 1fr));
+    gap: 2px;
+  }
+
+  /* A clearer gap before each beat, to keep your place while scrolling. */
+  .cell:nth-child(4n + 2):not(:nth-child(2)) {
+    margin-left: 4px;
+  }
+
+  .cell {
+    min-height: 48px;
+  }
+}
+
+/* ---------- piano roll ---------- */
+
+.piano-roll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.roll-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.roll-inner {
+  display: flex;
+  min-width: max-content;
+}
+
+.keys {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 52px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+.key {
+  min-height: 0;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 0 4px 4px 0;
+  border-width: 0 0 1px 0;
+  border-color: #c9ccd6;
+  background: #eceef4;
+  color: #30333f;
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.key.black {
+  background: #23262f;
+  border-color: #23262f;
+  width: 64%;
+}
+
+.roll-grid {
+  position: relative;
+  flex: none;
+  /* Bar lines every 16 steps, beat lines every 4, faint lines per step and per row. */
+  background-image:
+    repeating-linear-gradient(to right, #596078 0 1px, transparent 1px 512px),
+    repeating-linear-gradient(to right, #3d4254 0 1px, transparent 1px 128px),
+    repeating-linear-gradient(to right, #272b37 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(to bottom, #232631 0 1px, transparent 1px 24px);
+  background-color: #1a1c24;
+  /* Drags on empty grid scroll the roll; notes opt out below so they can be dragged. */
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.roll-row-dark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+.note {
+  position: absolute;
+  border-radius: 5px;
+  background: var(--accent);
+  border: 1px solid #ffc296;
+  border-right: 6px solid #ffd9bd;
+  touch-action: none;
+  cursor: grab;
+}
+
+.note.dragging {
+  opacity: 0.75;
+  cursor: grabbing;
+}
+
+.roll-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 32px;
+  background: rgba(255, 255, 255, 0.12);
+  border-left: 2px solid #fff;
+  pointer-events: none;
+}
+
+/* ---------- track settings ---------- */
+
+.pane.settings {
+  background: var(--panel);
+}
+
+.track-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.settings-head {
+  display: flex;
+  gap: 8px;
+}
+
+.name-field {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.track-settings h3 {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.preset-grid button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.knob {
+  display: grid;
+  /* The last column fits readings as long as "Thinner 100". */
+  grid-template-columns: 64px minmax(0, 1fr) 82px;
+  align-items: center;
+  gap: 8px;
+}
+
+.knob-label {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.knob-value {
+  text-align: right;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.knob select {
+  grid-column: 2 / 4;
+  min-height: var(--tap);
+  padding: 0 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+button.danger {
+  color: var(--danger);
+  border-color: #6b2a33;
+}
+
+.track-settings > .danger {
+  margin-top: 12px;
+}
+
+/* ---------- arrangement ---------- */
+
+.arrangement {
+  grid-area: arrangement;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.blocks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.block {
+  flex: none;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-color: transparent;
+  border-bottom: 4px solid var(--block);
+  background: var(--panel-2);
+  font-size: 0.85rem;
+}
+
+.block.selected {
+  border-color: var(--block);
+  background: color-mix(in srgb, var(--block) 22%, var(--panel-2));
+}
+
+.block.playing {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.block-tools {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.block-tools button {
+  padding: 0;
+}
+
+.add-block {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-size: 1.3rem;
+}
+
+.menu {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.menu button:hover {
+  background: var(--panel);
+}
+
+.menu i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+/* ---------- phone tightening ---------- */
+
+@media (max-width: 799px) {
+  .transport {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .tempo-unit {
+    display: none;
+  }
+
+  .swing input {
+    width: 64px;
+  }
+
+  .project-name-text {
+    display: none;
+  }
+
+  .history {
+    margin-left: 0;
+  }
+
+  .project-name {
+    margin-left: auto;
+  }
+
+  .block-tools button {
+    min-width: 40px;
+  }
+}
+
+/* ---------- projects ---------- */
+
+.projects {
+  grid-row: 3 / 5;
+  grid-column: 1;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.projects-head h2 {
+  font-size: 1.2rem;
+}
+
+.projects-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.projects-status {
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.project-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+}
+
+.project-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 6px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.project-rows li.open {
+  border-color: var(--accent);
+}
+
+.project-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+
+.project-title {
+  max-width: 100%;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-when {
+  color: var(--dim);
+  font-size: 0.75rem;
+}
+
+.project-rows li > button:not(.project-open) {
+  padding: 0;
+}
+
+/* ---------- one accent colour per area ----------
+   Every area keeps the same dark surfaces and takes its own accent, so you can tell at a
+   glance which part of the app a control belongs to. Buttons, sliders, focus rings and
+   "on" states all read --accent, so re-pointing it here recolours the whole area. */
+
+.transport {
+  --accent: #ff8a3d; /* orange: playback and tempo */
+}
+
+.pane.tracks {
+  --accent: #4cc9f0; /* cyan: track list */
+}
+
+.picker {
+  --accent: #5eead4; /* teal: add-track picker */
+}
+
+.drum-editor {
+  --accent: #ff6b8b; /* coral: drum grid */
+}
+
+.piano-roll {
+  --accent: #b388ff; /* violet: piano roll */
+}
+
+.pane.settings {
+  --accent: #7bd88f; /* green: track sound settings */
+}
+
+.arrangement {
+  --accent: #ffd166; /* yellow: song strip */
+}
+
+.menu.add-menu {
+  --accent: #5eead4; /* teal: add-to-song menu */
+}
+
+.menu.options-menu {
+  --accent: #a3b1ff; /* periwinkle: pattern options menu */
+}
+
+.projects {
+  --accent: #6ea8ff; /* blue: projects and export */
+}
+
+/* A thin accent line marks where each area begins. */
+.transport,
+.arrangement {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.editor-tools,
+.settings-head,
+.projects-head {
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.settings-head,
+.projects-head {
+  padding-bottom: 10px;
+}
+
+.track-settings h3,
+.projects-head h2 {
+  color: var(--accent);
+}
+
+.picker,
+.menu {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+
+.picker {
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: 12px;
+}
+
+.picker button:hover:not(:disabled),
+.menu button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border-color: var(--accent);
+}
+
+.menu {
+  border-top: 3px solid var(--accent);
+}
+
+.add-track-button:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.project-rows li.open {
+  border-color: var(--accent);
+}
+
+/* Notes take the piano roll's accent instead of fixed orange edges. */
+.note {
+  border-color: color-mix(in srgb, var(--accent) 60%, #fff);
+  border-right-color: color-mix(in srgb, var(--accent) 35%, #fff);
+}
+
+/* Each track's volume slider keeps that track's own colour. */
+.track input.track-volume {
+  accent-color: var(--track);
+}
+
+/* A long track name must not push the editor header onto two lines. */
+.editor-bar h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phones: let the song blocks have the strip, with slimmer tools beside them. */
+@media (max-width: 799px) {
+  .block-tools {
+    gap: 2px;
+  }
+
+  .block-tools button {
+    min-width: 36px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+/* Phones: blocks get the full width; the tools sit on their own row underneath. */
+@media (max-width: 799px) {
+  .arrangement {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .blocks {
+    flex-basis: 100%;
+  }
+
+  .block-tools {
+    margin-left: auto;
+  }
+
+  .block-tools button {
+    min-width: 44px;
+    min-height: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- hit and note strength ---------- */
+
+.strength {
+  display: flex;
+}
+
+.strength button {
+  min-width: 40px;
+  padding: 0 8px;
+  border-radius: 0;
+}
+
+.strength button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.strength button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.strength button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.strength-dot {
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.strength-dot.level-1 {
+  width: 6px;
+  height: 6px;
+  opacity: 0.7;
+}
+
+.strength-dot.level-2 {
+  width: 10px;
+  height: 10px;
+}
+
+.strength-dot.level-3 {
+  width: 15px;
+  height: 15px;
+}
+
+.strength button.on .strength-dot {
+  background: #14151a;
+}
+
+/* Soft hits are a faint, smaller block; loud hits are brighter with a white edge. */
+.cell.on.soft {
+  background: color-mix(in srgb, var(--accent) 45%, #23262f);
+  border-color: color-mix(in srgb, var(--accent) 55%, #23262f);
+  box-shadow: inset 0 0 0 4px #1b1d24;
+}
+
+.cell.on.loud {
+  background: color-mix(in srgb, var(--accent) 80%, #fff);
+  border-color: #fff;
+}
+
+.cell.on.soft.playhead,
+.cell.on.loud.playhead {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.note-length {
+  display: flex;
+}
+
+.note-length button {
+  min-width: 40px;
+  padding: 0 6px;
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.note-length button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.note-length button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.note-length button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #14151a;
+}
+
+/* The tools wrap onto a second row when they do not fit (phones). */
+.editor-tools {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.note.soft {
+  background: color-mix(in srgb, var(--accent) 45%, #23262f);
+}
+
+.note.loud {
+  background: color-mix(in srgb, var(--accent) 80%, #fff);
+  border-color: #fff;
+}
+
+/* ---------- part tools (copy / paste / clear) and track actions ---------- */
+
+.part-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.part-tools button {
+  padding: 0 10px;
+}
+
+.track-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.hint {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--dim);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---------- backup / restore ---------- */
+
+.projects-actions {
+  flex-wrap: wrap;
+}
+
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2, #23262f);
+  cursor: pointer;
+}
+
+.file-button:hover {
+  border-color: var(--accent);
+}
+
+.file-button.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The real file input is kept for keyboard and screen-reader use but not shown. */
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+/* Master volume sits beside swing and shares its look. */
+.swing.master input {
+  accent-color: #e8e9ee;
+}
+
+@media (max-width: 799px) {
+  .swing.master input,
+  .swing input {
+    width: 56px;
+  }
+}
+
+/* ---------- your own sounds ---------- */
+
+.settings-note,
+.settings-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.settings-status:empty {
+  display: none;
+}
+
+.settings-status {
+  color: #ffb4a8;
+}
+
+.sample-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.sample-rows li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sample-rows .file-button {
+  grid-column: 2 / 4;
+  justify-content: center;
+  position: relative;
+}
+
+.sample-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 10px;
+  line-height: var(--tap);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.sample-voice {
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.sample-missing {
+  color: #ffb4a8;
+  font-style: normal;
+  font-size: 0.8rem;
+}
+
+/* ---------- questions (rename, delete) ---------- */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(420px, 100%);
+  padding: 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.dialog p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.dialog input {
+  min-height: var(--tap);
+  padding: 0 10px;
+  /* 16px stops iPhones zooming in on the field. */
+  font-size: 16px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-buttons button {
+  min-width: 96px;
+}
+
+.dialog-buttons .danger {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+}
+
+/* ---------- crash screen ---------- */
+
+.crash {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+
+.crash p {
+  max-width: 36ch;
+  margin: 0 auto;
+  color: var(--dim);
+}
+
+.crash button {
+  justify-self: center;
+  min-width: 140px;
+}
+
+/* ---------- short screens (a phone on its side) ---------- */
+
+@media (max-height: 520px) {
+  :root {
+    --tap: 38px;
+  }
+
+  .transport {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 4px 8px;
+    overflow-x: auto;
+  }
+
+  .transport > * {
+    flex-shrink: 0;
+  }
+
+  /* The track name is already on the selected track; the room goes to the grid. */
+  .editor-bar {
+    display: none;
+  }
+
+  .editor-tools,
+  .arrangement {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+
+  .cell {
+    min-height: 34px;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 800px) {
+  .workspace {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+
+  .app[data-screen='settings'] .workspace {
+    grid-template-columns: 250px minmax(0, 1fr) 300px;
+  }
+}
+
+/* ---------- key and chords (piano roll) ---------- */
+
+.key-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.key-tools select {
+  min-height: var(--tap);
+  max-width: 44vw;
+  padding: 0 8px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.key-tools button {
+  margin-left: auto;
+}
+
+.key-tools button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Rows outside the chosen key are clearly set back. */
+.roll-row-out {
+  background: rgb(0 0 0 / 0.42);
+}
+
+/* ---------- record and metronome ---------- */
+
+.live {
+  display: flex;
+  gap: 4px;
+}
+
+.live button {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  padding: 0;
+}
+
+.live .record {
+  color: #ff5a5f;
+  font-size: 1.1rem;
+}
+
+.live .record.on {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+  animation: record-pulse 1.2s ease-in-out infinite;
+}
+
+.live button.on:not(.record) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+@keyframes record-pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live .record.on {
+    animation: none;
+  }
+}
+
+@media (max-width: 799px) {
+  /* Two rows on a phone: play, tempo, mode and metronome; then sliders, record, undo, menu. */
+  .mode button {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .swing.master input,
+  .swing input {
+    width: 48px;
+  }
+
+  .swing {
+    gap: 4px;
+  }
+
+  .transport .project-name {
+    margin-left: auto;
+  }
+}
+
+@media (max-height: 520px) {
+  .transport .swing input {
+    width: 70px;
+  }
+}
+
+@media (max-width: 799px) {
+  /* Slider names sit above the sliders, which leaves room for record and the metronome. */
+  .transport .swing {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    font-size: 0.65rem;
+    line-height: 1.1;
+  }
+
+  .transport .swing input,
+  .transport .swing.master input {
+    width: 56px;
+  }
+}
+
+@media (max-width: 380px) {
+  .transport {
+    gap: 4px;
+  }
+
+  .transport .swing input,
+  .transport .swing.master input {
+    width: 46px;
+  }
+}
+
+@media (max-width: 380px) {
+  .tempo input {
+    width: 2.7em;
+  }
+
+  .tempo {
+    gap: 2px;
+  }
+}
+
+.key-tools select {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.key-tools label {
+  flex: 0 0 auto;
+}
+
+.key-tools label select {
+  width: 5.4em;
+}
+
+.key-tools button {
+  flex: 0 0 auto;
+}
+
+.sample-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sample-row .file-button {
+  grid-column: 1 / 3;
+  justify-content: center;
+  position: relative;
+}
+
+/* ---------- recording a sound with the microphone ---------- */
+
+.sample-rows li:has(.record-start),
+.sample-rows li:has(.record-stop) {
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+}
+
+.sample-rows li:has(.record-start) .file-button,
+.sample-rows li:has(.record-stop) .file-button,
+.sample-row:has(.record-start) .file-button,
+.sample-row:has(.record-stop) .file-button {
+  grid-column: auto;
+}
+
+.record-start {
+  color: #ff7b80;
+  white-space: nowrap;
+}
+
+.record-stop {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+  white-space: nowrap;
+}
+
+/* While recording, a press on a drum name or key is a hit, never the start of a scroll. */
+.app[data-recording] .voice,
+.app[data-recording] .key {
+  touch-action: none;
+}
+
+/* ---------- curves drawn under the pattern editor ---------- */
+
+.curve-editor {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 6px 8px;
+}
+
+.curve-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.curve-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.curve-tools button {
+  min-width: 40px;
+}
+
+.curve-hint {
+  color: var(--dim);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.curve-body {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.curve-ends {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 38px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.curve-lane {
+  flex: 1;
+  height: 96px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  /* A drag here draws; it never scrolls the page. */
+  touch-action: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+
+.curve-lane svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.curve-lane line,
+.curve-lane polyline {
+  vector-effect: non-scaling-stroke;
+}
+
+.curve-beat {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.curve-bar {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.curve-base {
+  stroke: var(--dim);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.curve-fill {
+  fill: var(--accent);
+  opacity: 0.18;
+}
+
+.curve-playhead {
+  fill: var(--text);
+  opacity: 0.16;
+}
+
+@media (max-width: 799px) {
+  .curve-hint {
+    display: none;
+  }
+
+  .curve-lane {
+    height: 84px;
+  }
+}
+
+@media (max-height: 520px) {
+  .curve-lane {
+    height: 56px;
+  }
+}
+
+.curve-tools select {
+  min-height: var(--tap);
+  padding: 0 8px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+/* On a short screen an open curve lane takes the room of the hint and the key row. */
+@media (max-height: 520px) {
+  .pane.editor:has(.curve-body) .hint,
+  .pane.editor:has(.curve-body) .key-tools {
+    display: none;
+  }
+}
+
+.curve-in-use {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* ---------- trimming an imported sound ---------- */
+
+.sample-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.sample-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.sample-wave {
+  width: 100%;
+  height: 48px;
+}
+
+.sample-wave rect {
+  fill: var(--dim);
+  opacity: 0.35;
+}
+
+.sample-wave rect.kept {
+  fill: var(--accent);
+  opacity: 1;
+}
+
+.sample-editor .trim {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sample-editor .trim output {
+  text-align: right;
+  color: var(--dim);
+}
+
+.sample-editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sample-editor .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+}
+
+/* ---------- audio tracks ---------- */
+
+.audio-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audio-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audio-tools .file-button {
+  position: relative;
+  justify-content: center;
+  flex: 1;
+  min-width: 150px;
+}
+
+.audio-tools > button {
+  flex: 1;
+  min-width: 150px;
+}
+
+.audio-empty {
+  color: var(--dim);
+  margin: 8px 0;
+}
+
+.clips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clips li {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.clip-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clip-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-place {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.clip-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.clip-nudge {
+  min-width: 78px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--dim);
+}

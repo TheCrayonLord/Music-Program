@@ -169,6 +169,11 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
     }
   }, [playing])
 
+  // Recording belongs to one take: it ends when playback does.
+  useEffect(() => {
+    if (!playing) store.setUi({ recording: false })
+  }, [playing, store])
+
   // The phone's Back button (or gesture) leaves a sub-screen instead of leaving the app.
   useEffect(() => {
     let pushed = false
@@ -216,8 +221,10 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
     engine.sync(last.project)
     void ensureSamples(last.project)
     engine.setPattern(last.ui.patternId)
+    engine.setMetronome(last.ui.metronome)
     return store.subscribe(() => {
       const next = store.getState()
+      if (next.ui.metronome !== last.ui.metronome) engine.setMetronome(next.ui.metronome)
       if (next.project !== last.project) {
         engine.sync(next.project)
         // Imported sounds of a newly opened project (cheap when they are already loaded).

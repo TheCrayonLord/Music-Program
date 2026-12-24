@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { addPattern, createProject, toggleHit } from '../model/project'
+import { addPattern, createProject, setBpm, toggleHit } from '../model/project'
 import type { Project } from '../model/types'
 
 const h = vi.hoisted(() => {
@@ -7,6 +7,8 @@ const h = vi.hoisted(() => {
     cb: null as null | ((time: number) => void),
     startGate: null as null | Promise<void>,
     draws: null as null | (() => void)[],
+    now: 0,
+    clicks: [] as { note: unknown; time: number }[],
   }
   const transport = {
     bpm: { value: 120 },
@@ -29,6 +31,16 @@ vi.mock('tone', () => ({
     schedule: (fn: () => void) => (h.state.draws ? h.state.draws.push(fn) : fn()),
   }),
   now: () => 0,
+  immediate: () => h.state.now,
+  Synth: class {
+    toDestination() {
+      return this
+    }
+    triggerAttackRelease(note: unknown, _dur: unknown, time: number) {
+      h.state.clicks.push({ note, time })
+    }
+    dispose() {}
+  },
 }))
 vi.mock('./instruments', () => ({ buildRig: vi.fn(() => h.rig) }))
 vi.mock('./samples', () => ({ ensureSamples: vi.fn(async () => {}) }))
@@ -40,6 +52,8 @@ beforeEach(() => {
   h.state.cb = null
   h.state.startGate = null
   h.state.draws = null
+  h.state.now = 0
+  h.state.clicks = []
 })
 
 function fire(n: number, from = 0) {
@@ -245,4 +259,46 @@ test('play makes sure imported samples are loaded before the first step', async 
   const e = createEngine(() => p)
   await e.play('pattern', p.patterns[0].id)
   expect(ensureSamples).toHaveBeenCalledWith(p)
+})
+
+test('the metronome clicks on every beat while it is on, higher on the first', async () => {
+  const p = createProject()
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  fire(8)
+  expect(h.state.clicks).toEqual([])
+  e.setMetronome(true)
+  fire(16, 8) // steps 8..15, then 0..7
+  expect(h.state.clicks.map((c) => c.time)).toEqual([8, 12, 16, 20])
+  const [, , downbeat, beat] = h.state.clicks
+  expect(downbeat.note).not.toEqual(beat.note)
+  e.setMetronome(false)
+  fire(8, 24)
+  expect(h.state.clicks).toHaveLength(4)
+})
+
+test('nearestStep says which step a tap belongs to: the one just played or the one coming', async () => {
+  const p = setBpm(createProject(), 120) // a step is 0.125 s
+  const e = createEngine(() => p)
+  expect(e.nearestStep()).toBeNull()
+  await e.play('pattern', p.patterns[0].id)
+  h.state.cb!(10) // step 0 sounds at t=10
+  h.state.cb!(10.125) // step 1 at 10.125
+  h.state.now = 10.14
+  expect(e.nearestStep()).toMatchObject({ step: 1, upcoming: false })
+  h.state.now = 10.2 // closer to step 2 (10.25), which has not been sent to the speakers yet
+  expect(e.nearestStep()).toMatchObject({ step: 2, upcoming: true })
+  h.state.now = 10.04
+  expect(e.nearestStep()).toMatchObject({ step: 0, upcoming: false })
+  e.stop()
+  expect(e.nearestStep()).toBeNull()
+})
+
+test('nearestStep wraps to the start of the pattern at its end', async () => {
+  const p = setBpm(createProject(), 120)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  for (let i = 0; i < 16; i++) h.state.cb!(i * 0.125)
+  h.state.now = 15 * 0.125 + 0.1
+  expect(e.nearestStep()).toMatchObject({ step: 0, upcoming: true, patternId: p.patterns[0].id })
 })

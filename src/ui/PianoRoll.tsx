@@ -221,6 +221,28 @@ export function PianoRoll() {
     setGhost(null)
   }
 
+  /** A press on a piano key plays it and, while recording, writes it into the pattern. */
+  const hitKey = (pitch: number) => {
+    const { recording, strength, noteLength } = store.getState().ui
+    const near = recording ? engine.nearestStep() : null
+    if (!near) {
+      engine.preview(trackId, { pitch })
+      return
+    }
+    const velocity = STRENGTH_VELOCITY[strength]
+    store.edit((p) => {
+      const target = p.patterns.find((pat) => pat.id === near.patternId)
+      if (!target) return p
+      const there = (target.notes[trackId] ?? []).some(
+        (n) => n.step === near.step && n.pitch === pitch,
+      )
+      if (there) return p
+      const lengthSteps = Math.max(1, Math.min(noteLength, target.lengthSteps - near.step))
+      return addNote(p, near.patternId, trackId, { step: near.step, pitch, lengthSteps, velocity })
+    })
+    if (!near.upcoming) engine.preview(trackId, { pitch, velocity })
+  }
+
   return (
     <div className="piano-roll">
       <div className="editor-tools">
@@ -299,7 +321,12 @@ export function PianoRoll() {
                 style={{ height: ROW_H }}
                 aria-label={`${pitchName(pitch)} key`}
                 tabIndex={-1}
-                onClick={() => engine.preview(trackId, { pitch })}
+                onPointerDown={(e) => {
+                  if (e.button === 0) hitKey(pitch)
+                }}
+                onClick={(e) => {
+                  if (e.detail === 0) hitKey(pitch) // reached with the keyboard
+                }}
               >
                 {pitch % 12 === 0 ? pitchName(pitch) : ''}
               </button>

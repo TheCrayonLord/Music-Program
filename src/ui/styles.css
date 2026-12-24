@@ -1519,3 +1519,128 @@ button.primary {
 .roll-row-out {
   background: rgb(0 0 0 / 0.42);
 }
+
+/* ---------- record and metronome ---------- */
+
+.live {
+  display: flex;
+  gap: 4px;
+}
+
+.live button {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  padding: 0;
+}
+
+.live .record {
+  color: #ff5a5f;
+  font-size: 1.1rem;
+}
+
+.live .record.on {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+  animation: record-pulse 1.2s ease-in-out infinite;
+}
+
+.live button.on:not(.record) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+@keyframes record-pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live .record.on {
+    animation: none;
+  }
+}
+
+@media (max-width: 799px) {
+  /* Two rows on a phone: play, tempo, mode and metronome; then sliders, record, undo, menu. */
+  .mode button {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .swing.master input,
+  .swing input {
+    width: 48px;
+  }
+
+  .swing {
+    gap: 4px;
+  }
+
+  .transport .project-name {
+    margin-left: auto;
+  }
+}
+
+@media (max-height: 520px) {
+  .transport .swing input {
+    width: 70px;
+  }
+}
+
+@media (max-width: 799px) {
+  /* Slider names sit above the sliders, which leaves room for record and the metronome. */
+  .transport .swing {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    font-size: 0.65rem;
+    line-height: 1.1;
+  }
+
+  .transport .swing input,
+  .transport .swing.master input {
+    width: 56px;
+  }
+}
+
+@media (max-width: 380px) {
+  .transport {
+    gap: 4px;
+  }
+
+  .transport .swing input,
+  .transport .swing.master input {
+    width: 46px;
+  }
+}
+
+@media (max-width: 380px) {
+  .tempo input {
+    width: 2.7em;
+  }
+
+  .tempo {
+    gap: 2px;
+  }
+}
+
+.key-tools select {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.key-tools label {
+  flex: 0 0 auto;
+}
+
+.key-tools label select {
+  width: 5.4em;
+}
+
+.key-tools button {
+  flex: 0 0 auto;
+}

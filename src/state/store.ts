@@ -13,6 +13,10 @@ export interface UiState {
   noteLength: number
   /** Piano roll: a tap adds a three-note chord of the song's key. */
   chords: boolean
+  /** Taps on drum names and piano keys are written into the pattern while it plays. */
+  recording: boolean
+  /** A click on every beat while playing. */
+  metronome: boolean
   /** The part last copied with Copy, waiting to be pasted. */
   clipboard: Part | null
   mode: PlayMode
@@ -70,6 +74,8 @@ export function createStore(
     strength: 2,
     noteLength: 1,
     chords: false,
+    recording: false,
+    metronome: false,
     clipboard: null,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,

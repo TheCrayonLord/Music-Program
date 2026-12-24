@@ -21,6 +21,10 @@ export function fakeEngine() {
     isPlaying: vi.fn(() => playing),
     setPattern: vi.fn(),
     preview: vi.fn(),
+    setMetronome: vi.fn(),
+    nearestStep: vi.fn(
+      (): { patternId: string; step: number; upcoming: boolean } | null => null,
+    ),
     sync: vi.fn(),
     onStep: vi.fn((cb: (pos: StepPosition | null) => void) => {
       listeners.add(cb)

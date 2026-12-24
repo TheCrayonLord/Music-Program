@@ -29,6 +29,14 @@ export interface Engine {
     trackId: string,
     what: { voice: DrumVoice; velocity?: number } | { pitch: number; velocity?: number },
   ): void
+  /** Switches the click on every beat on or off. It is heard live only, never in an export. */
+  setMetronome(on: boolean): void
+  /**
+   * While playing: the step a tap made right now belongs to. `upcoming` is true when that step
+   * has not been played yet, so a hit added to it will be heard when the loop gets there.
+   * Null when stopped.
+   */
+  nearestStep(): { patternId: string; step: number; upcoming: boolean } | null
   /** Re-applies volumes, sends, sounds and tracks from the project. */
   sync(p: Project): void
   /** Called as each step sounds, and with null when playback stops. */
@@ -69,6 +77,10 @@ export function createEngine(getProject: () => Project): Engine {
   let disposed = false
   let lastBpm = NaN
   let synced: Project | null = null
+  let metronome = false
+  let click: Tone.Synth | null = null
+  /** The last few steps handed to the audio clock, newest last, with the time each sounds. */
+  let recent: { pos: StepPosition; time: number }[] = []
   const listeners = new Set<(pos: StepPosition | null) => void>()
 
   const notify = (pos: StepPosition | null) => {
@@ -96,6 +108,15 @@ export function createEngine(getProject: () => Project): Engine {
     }
     const pos = positionAt(p, mode, patternId, tick)
     const at = fireStep(p, rig, pos, time)
+    if (metronome && pos.step % 4 === 0) {
+      click ??= new Tone.Synth({
+        oscillator: { type: 'square' },
+        envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.01 },
+        volume: -14,
+      }).toDestination()
+      click.triggerAttackRelease(pos.step % 16 === 0 ? 'C6' : 'C5', 0.03, time)
+    }
+    recent = [...recent.slice(-3), { pos, time }]
     tick++
     Tone.getDraw().schedule(() => {
       if (playing && mine === session) notify(pos)
@@ -105,6 +126,7 @@ export function createEngine(getProject: () => Project): Engine {
   const stop = () => {
     const wasPlaying = playing
     playing = false
+    recent = []
     session++
     if (repeatId !== null) {
       const transport = Tone.getTransport()
@@ -148,6 +170,21 @@ export function createEngine(getProject: () => Project): Engine {
     setPattern(id) {
       patternId = id
     },
+    setMetronome(on) {
+      metronome = on
+    },
+    nearestStep() {
+      const last = recent[recent.length - 1]
+      if (!playing || !last) return null
+      const p = getProject()
+      const now = Tone.immediate()
+      const next = { pos: positionAt(p, mode, patternId, tick), time: last.time + stepSeconds(p.bpm) }
+      let best = { ...next, upcoming: true }
+      for (const step of recent) {
+        if (Math.abs(step.time - now) < Math.abs(best.time - now)) best = { ...step, upcoming: false }
+      }
+      return { patternId: best.pos.patternId, step: best.pos.step, upcoming: best.upcoming }
+    },
     preview(trackId, what) {
       if (disposed) return
       void Tone.start().then(() => {
@@ -187,6 +224,8 @@ export function createEngine(getProject: () => Project): Engine {
       disposed = true
       rig?.dispose()
       rig = null
+      click?.dispose()
+      click = null
       listeners.clear()
     },
   }

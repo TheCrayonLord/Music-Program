@@ -49,12 +49,29 @@ function TempoField() {
   )
 }
 
+function MetronomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        d="M9 3h6l4 18H5L9 3zm3 15V8m0 0l5-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function Transport() {
   const store = useStoreApi()
   const name = useStore((s) => s.project.name)
   const swing = useStore((s) => s.project.swing)
   const masterVolume = useStore((s) => s.project.masterVolume ?? 1)
   const mode = useStore((s) => s.ui.mode)
+  const recording = useStore((s) => s.ui.recording)
+  const metronome = useStore((s) => s.ui.metronome)
   const canUndo = useStore((s) => s.canUndo)
   const canRedo = useStore((s) => s.canRedo)
   const { playing, busy, play, stop } = usePlayback()
@@ -79,6 +96,17 @@ export function Transport() {
       >
         {(m) => (m === 'pattern' ? 'Pattern' : 'Song')}
       </RadioGroup>
+      <div className="live">
+        <button
+          className={metronome ? 'on' : ''}
+          aria-label="Metronome"
+          aria-pressed={metronome}
+          title="Metronome: a click on every beat while playing"
+          onClick={() => store.setUi({ metronome: !metronome })}
+        >
+          <MetronomeIcon />
+        </button>
+      </div>
       <label className="swing">
         <span>Swing</span>
         <input
@@ -105,6 +133,17 @@ export function Transport() {
           }
         />
       </label>
+      <div className="live">
+        <button
+          className={recording ? 'record on' : 'record'}
+          aria-label="Record"
+          aria-pressed={recording}
+          title="Record: while playing, taps on drum names and piano keys are written into the pattern"
+          onClick={() => store.setUi({ recording: !recording })}
+        >
+          ●
+        </button>
+      </div>
       <div className="history">
         <button aria-label="Undo" disabled={!canUndo} onClick={() => store.undo()}>
           ↶

@@ -165,6 +165,20 @@ export function DrumEditor() {
     [pressResult, setCell],
   )
 
+  /** A press on a drum's name plays it and, while recording, writes it into the pattern. */
+  const hitPad = (voice: DrumVoice) => {
+    const { recording, strength } = store.getState().ui
+    const near = recording ? engine.nearestStep() : null
+    if (near) {
+      store.edit((p) => setHit(p, near.patternId, trackId, voice, near.step, strength))
+      // A step still to come will be played by the loop; sounding it now too would double it.
+      if (near.upcoming) return
+      engine.preview(trackId, { voice, velocity: STRENGTH_VELOCITY[strength] * mixOf(voice) })
+      return
+    }
+    engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * mixOf(voice) })
+  }
+
   return (
     <div className="drum-editor">
       <div className="editor-tools">
@@ -188,9 +202,13 @@ export function DrumEditor() {
               <button
                 className="voice"
                 aria-label={`Preview ${VOICE_LABELS[voice]}`}
-                onClick={() =>
-                  engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * mixOf(voice) })
-                }
+                // Played on the press, not the release, so that it can be played in time.
+                onPointerDown={(e) => {
+                  if (e.button === 0) hitPad(voice)
+                }}
+                onClick={(e) => {
+                  if (e.detail === 0) hitPad(voice) // reached with the keyboard
+                }}
               >
                 {VOICE_LABELS[voice]}
               </button>

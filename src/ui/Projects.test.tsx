@@ -57,7 +57,8 @@ test('New creates and opens a fresh project', async () => {
   await user.click(screen.getByRole('button', { name: 'New project' }))
   await waitFor(() => expect(store.getState().project.id).not.toBe(before))
   expect(store.getState().project.name).toBe('Untitled')
-  expect(store.getState().ui.screen).toBe('main')
+  // The list closes once the new project has been stored.
+  await waitFor(() => expect(store.getState().ui.screen).toBe('main'))
   expect(await loadProject(before)).not.toBeNull()
 })
 
@@ -180,6 +181,8 @@ import { fireEvent } from '@testing-library/react'
 
 test('a double tap on New creates one project, not two', async () => {
   await openProjects()
+  // The open project is stored when the list first loads; the taps come after that.
+  await waitFor(async () => expect(await listProjects()).toHaveLength(1))
   const button = screen.getByRole('button', { name: 'New project' })
   fireEvent.click(button)
   fireEvent.click(button)

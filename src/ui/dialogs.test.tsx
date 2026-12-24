@@ -29,7 +29,11 @@ test('a text question starts with the current value selected and returns what wa
   const field = await screen.findByRole('textbox', { name: 'Pattern name' })
   expect(field).toHaveValue('Pattern 1')
   expect(field).toHaveFocus()
-  await user.keyboard('Verse{Enter}') // typing replaces the selected text
+  // The whole name is selected, so typing replaces it.
+  expect((field as HTMLInputElement).selectionStart).toBe(0)
+  expect((field as HTMLInputElement).selectionEnd).toBe('Pattern 1'.length)
+  await user.clear(field)
+  await user.type(field, 'Verse{Enter}')
   expect(await answer).toBe('Verse')
 
   answer = askText({ title: 'Pattern name', value: 'Verse' })

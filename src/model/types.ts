@@ -137,6 +137,8 @@ export interface Project {
   swing: number
   /** Overall output level, 0 to 1. Absent (older projects) means full. */
   masterVolume?: number
+  /** The key the song is in, if one has been chosen; the piano roll keeps notes to it. */
+  key?: MusicalKey
   tracks: Track[]
   patterns: Pattern[]
   /** Pattern ids, played in order. */
@@ -161,4 +163,18 @@ export function toneFilter(tone: number): { lowpass: number; highpass: number } 
     // Off sits well below anything audible so that it leaves deep kicks alone.
     highpass: t > 0 ? 20 * (4000 / 20) ** t : 10,
   }
+}
+
+export type ScaleName =
+  | 'major'
+  | 'minor'
+  | 'dorian'
+  | 'pentatonicMajor'
+  | 'pentatonicMinor'
+  | 'blues'
+
+export interface MusicalKey {
+  /** 0 is C, 1 is C sharp, up to 11 for B. */
+  root: number
+  scale: ScaleName
 }

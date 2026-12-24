@@ -1,3 +1,4 @@
+import { isKey } from './scale'
 import {
   BPM_MAX,
   BPM_MIN,
@@ -22,6 +23,7 @@ import type {
   Note,
   Pattern,
   Part,
+  MusicalKey,
   PatternLength,
   SampleRef,
   Strength,
@@ -230,6 +232,7 @@ export function isProject(value: unknown): value is Project {
   if (!isNum(value.swing) || value.swing < 0 || value.swing > SWING_MAX) return false
   if (!isNum(value.updatedAt)) return false
   if (value.masterVolume !== undefined && !isNum(value.masterVolume)) return false
+  if (value.key !== undefined && !isKey(value.key)) return false
   const { tracks, patterns, arrangement } = value
   if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > MAX_TRACKS) return false
   if (!tracks.every(isTrack)) return false
@@ -341,6 +344,7 @@ export function sanitizeProject(
     bpm: clamp(Math.round(p.bpm), BPM_MIN, BPM_MAX),
     swing: clamp(p.swing, 0, SWING_MAX),
     ...(p.masterVolume === undefined ? {} : { masterVolume: clamp(p.masterVolume, 0, 1) }),
+    ...(p.key ? { key: { root: p.key.root, scale: p.key.scale } } : {}),
     tracks,
     patterns,
     arrangement: p.arrangement.map((id) => patternIds.get(id)!).filter(Boolean),
@@ -449,6 +453,18 @@ export function projectSampleIds(p: Project): string[] {
     }
   }
   return [...ids]
+}
+
+/** Sets the key the song is in, or (null) goes back to any note. */
+export function setKey(p: Project, key: MusicalKey | null): Project {
+  if (key === null) {
+    if (!p.key) return p
+    const { key: _gone, ...rest } = p
+    return rest
+  }
+  if (!isKey(key)) return p
+  if (p.key && p.key.root === key.root && p.key.scale === key.scale) return p
+  return { ...p, key: { root: key.root, scale: key.scale } }
 }
 
 export function renameProject(p: Project, name: string): Project {

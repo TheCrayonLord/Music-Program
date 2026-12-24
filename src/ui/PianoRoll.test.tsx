@@ -262,3 +262,57 @@ test('an empty piano roll shows a hint, which goes once there is a note', async 
   up(grid, 33, 25)
   expect(screen.queryByText(/tap the grid to add a note/i)).not.toBeInTheDocument()
 })
+
+// --- key and chords ---
+
+import { setKey } from '../model/project'
+
+const inCMajor = () => setKey(createProject(), { root: 0, scale: 'major' })
+const pitches = (notes: Note[]) => notes.map((n) => n.pitch).sort((a, b) => a - b)
+
+test('choosing a key stores it in the project and marks the rows outside it', async () => {
+  const { user, store } = await openBass()
+  expect(document.querySelectorAll('.roll-row-out')).toHaveLength(0)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Key' }), 'A')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Scale' }), 'Minor')
+  expect(store.getState().project.key).toEqual({ root: 9, scale: 'minor' })
+  // 72 pitches, 7 of every 12 in the key.
+  expect(document.querySelectorAll('.roll-row-out')).toHaveLength(30)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Key' }), 'Any note')
+  expect(store.getState().project.key).toBeUndefined()
+})
+
+test('in a key, a tap between its notes lands on the nearest one', async () => {
+  const { grid, notes } = await openBass(inCMajor())
+  down(grid, 33, 49) // the A sharp row
+  up(grid, 33, 49)
+  expect(pitches(notes())).toEqual([93]) // A
+})
+
+test('in a key, a dragged note lands on a note of the key', async () => {
+  const p = inCMajor()
+  const q = addNote(p, p.patterns[0].id, p.tracks[1].id, { step: 1, lengthSteps: 2, pitch: 95, velocity: 0.8 })
+  const { grid, notes } = await openBass(q)
+  down(grid, 40, 30)
+  move(grid, 40, 54) // one row down: A sharp
+  up(grid, 40, 54)
+  expect(notes()[0].pitch).toBe(93)
+})
+
+test('with Chords on, one tap adds three notes of the key, as one undo step', async () => {
+  const { user, grid, notes, store } = await openBass(inCMajor())
+  await user.click(screen.getByRole('button', { name: 'Chords' }))
+  expect(screen.getByRole('button', { name: 'Chords' })).toHaveAttribute('aria-pressed', 'true')
+  down(grid, 33, 11 * 24 + 5) // C6
+  up(grid, 33, 11 * 24 + 5)
+  expect(pitches(notes())).toEqual([84, 88, 91])
+  expect(new Set(notes().map((n) => n.step)).size).toBe(1)
+  act(() => store.undo())
+  expect(notes()).toEqual([])
+})
+
+test('Chords needs a key, and says so', async () => {
+  await openBass()
+  expect(screen.getByRole('button', { name: 'Chords' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Chords' })).toHaveAttribute('title', expect.stringMatching(/key/i))
+})

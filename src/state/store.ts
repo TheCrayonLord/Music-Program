@@ -11,6 +11,8 @@ export interface UiState {
   strength: Strength
   /** Length in steps given to new notes in the piano roll. */
   noteLength: number
+  /** Piano roll: a tap adds a three-note chord of the song's key. */
+  chords: boolean
   /** The part last copied with Copy, waiting to be pasted. */
   clipboard: Part | null
   mode: PlayMode
@@ -67,6 +69,7 @@ export function createStore(
     slot: 0,
     strength: 2,
     noteLength: 1,
+    chords: false,
     clipboard: null,
     patternId: initial.patterns[0].id,
     trackId: initial.tracks[0].id,

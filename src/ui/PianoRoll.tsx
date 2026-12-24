@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { addNote, removeNote, updateNote } from '../model/project'
+import { addNote, removeNote, setKey, updateNote } from '../model/project'
+import { SCALE_NAMES, chordPitches, inScale, snapToScale } from '../model/scale'
 import { STRENGTH_VELOCITY, strengthOf } from '../model/types'
-import type { Note } from '../model/types'
+import type { Note, ScaleName } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { PartTools } from './PartTools'
 import { RadioGroup } from './RadioGroup'
@@ -53,6 +54,16 @@ const NOTE_LENGTH_NAMES: Record<number, string> = {
 }
 const NOTE_LENGTH_SIGNS: Record<number, string> = { 1: '1/16', 2: '1/8', 4: '1/4', 8: '1/2', 16: '1' }
 
+const ROOT_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const SCALE_LABELS: Record<ScaleName, string> = {
+  major: 'Major',
+  minor: 'Minor',
+  dorian: 'Dorian',
+  pentatonicMajor: 'Major pentatonic',
+  pentatonicMinor: 'Minor pentatonic',
+  blues: 'Blues',
+}
+
 function noteLabel(note: Note): string {
   const strength = strengthOf(note.velocity)
   const suffix = strength === 1 ? ', soft' : strength === 3 ? ', loud' : ''
@@ -80,6 +91,8 @@ export function PianoRoll() {
   )
   const steps = pattern.lengthSteps
   const noteLength = useStore((s) => s.ui.noteLength)
+  const key = useStore((s) => s.project.key) ?? null
+  const chords = useStore((s) => s.ui.chords) && key !== null
   const notes = (pattern.notes[trackId] ?? EMPTY).filter((n) => n.step < steps)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -121,7 +134,11 @@ export function PianoRoll() {
     return {
       ...note,
       step: Math.min(lastStep, Math.max(0, note.step + dSteps)),
-      pitch: Math.min(PITCH_MAX, Math.max(PITCH_MIN, note.pitch + dPitch)),
+      // A note that has not changed row keeps its pitch, even one from outside the key.
+      pitch:
+        dPitch === 0
+          ? note.pitch
+          : snapToScale(Math.min(PITCH_MAX, Math.max(PITCH_MIN, note.pitch + dPitch)), key),
     }
   }
 
@@ -183,8 +200,19 @@ export function PianoRoll() {
     const { strength, noteLength } = store.getState().ui
     const velocity = STRENGTH_VELOCITY[strength]
     const lengthSteps = Math.max(1, Math.min(noteLength, steps - cell.step))
-    store.edit((p) => addNote(p, pattern.id, trackId, { ...cell, lengthSteps, velocity }))
-    engine.preview(trackId, { pitch: cell.pitch, velocity })
+    const root = snapToScale(cell.pitch, key)
+    const taken = new Set(notes.filter((n) => n.step === cell.step).map((n) => n.pitch))
+    // One tap, one undo step, whether it adds a single note or a chord.
+    const adding = (chords && key ? chordPitches(root, key) : [root]).filter(
+      (pitch, i) => i === 0 || !taken.has(pitch),
+    )
+    store.edit((p) =>
+      adding.reduce(
+        (q, pitch) => addNote(q, pattern.id, trackId, { step: cell.step, pitch, lengthSteps, velocity }),
+        p,
+      ),
+    )
+    for (const pitch of adding) engine.preview(trackId, { pitch, velocity })
   }
 
   const onPointerCancel = (e: React.PointerEvent) => {
@@ -209,6 +237,51 @@ export function PianoRoll() {
           {(n) => NOTE_LENGTH_SIGNS[n]}
         </RadioGroup>
         <PartTools patternId={pattern.id} trackId={trackId} />
+      </div>
+      <div className="key-tools">
+        <label>
+          <span>Key</span>
+          <select
+            aria-label="Key"
+            value={key ? String(key.root) : ''}
+            onChange={(e) => {
+              const root = e.target.value
+              store.edit((p) =>
+                setKey(p, root === '' ? null : { root: Number(root), scale: key?.scale ?? 'major' }),
+              )
+            }}
+          >
+            <option value="">Any note</option>
+            {ROOT_NAMES.map((name, root) => (
+              <option key={root} value={root}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <select
+          aria-label="Scale"
+          disabled={!key}
+          value={key?.scale ?? 'major'}
+          onChange={(e) => {
+            if (key) store.edit((p) => setKey(p, { root: key.root, scale: e.target.value as ScaleName }))
+          }}
+        >
+          {SCALE_NAMES.map((scale) => (
+            <option key={scale} value={scale}>
+              {SCALE_LABELS[scale]}
+            </option>
+          ))}
+        </select>
+        <button
+          className={chords ? 'on' : ''}
+          aria-pressed={chords}
+          disabled={!key}
+          title={key ? 'A tap adds a three-note chord' : 'Choose a key first to add chords'}
+          onClick={() => store.setUi({ chords: !store.getState().ui.chords })}
+        >
+          Chords
+        </button>
       </div>
       {notes.length === 0 && (
         <p className="hint">
@@ -248,13 +321,16 @@ export function PianoRoll() {
               if (e.target === e.currentTarget) onPointerCancel(e)
             }}
           >
-            {PITCHES.filter(isBlackKey).map((pitch) => (
-              <div
-                key={pitch}
-                className="roll-row-dark"
-                style={{ top: (PITCH_MAX - pitch) * ROW_H, height: ROW_H }}
-              />
-            ))}
+            {/* With a key chosen the shading shows the key; otherwise the black keys. */}
+            {PITCHES.filter((pitch) => (key ? !inScale(pitch, key) : isBlackKey(pitch))).map(
+              (pitch) => (
+                <div
+                  key={pitch}
+                  className={key ? 'roll-row-dark roll-row-out' : 'roll-row-dark'}
+                  style={{ top: (PITCH_MAX - pitch) * ROW_H, height: ROW_H }}
+                />
+              ),
+            )}
             {notes.map((note) => {
               const shown = ghost?.id === note.id ? ghost : note
               const r = noteRect(shown)

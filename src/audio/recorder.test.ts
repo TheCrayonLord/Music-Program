@@ -115,3 +115,11 @@ test('a recording with nothing in it is refused', async () => {
   const take = await startRecording()
   await expect(take.stop()).rejects.toThrow(/didn't pick up/i)
 })
+
+test('a take that comes out a touch over the limit is cut to it, so it can still be used', async () => {
+  const long = new Float32Array(Math.round(44100 * (MAX_RECORD_SECONDS + 0.4))).fill(0.4)
+  h.decode.mockResolvedValue({ numberOfChannels: 1, sampleRate: 44100, getChannelData: () => long })
+  const take = await startRecording()
+  const file = await take.stop()
+  expect(file.size).toBeLessThanOrEqual(44 + 44100 * MAX_RECORD_SECONDS * 2)
+})

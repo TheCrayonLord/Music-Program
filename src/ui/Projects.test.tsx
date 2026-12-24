@@ -367,3 +367,15 @@ test('Export MP3 saves the song as an MP3 file', async () => {
   await waitFor(() => expect(downloads).toEqual(['Current.mp3']))
   expect(await screen.findByText('Exported.')).toBeInTheDocument()
 })
+
+test('a file waiting to be shared is withdrawn when the projects change', async () => {
+  const share = vi.fn(async (_data: ShareData) => {})
+  onAPhone(share)
+  const { user } = await openProjects(createProject('Mine'))
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  await screen.findByRole('button', { name: 'Share or save Mine.beatmaker.json' })
+  await user.click(screen.getByRole('button', { name: 'Duplicate Mine' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /Share or save/ })).not.toBeInTheDocument(),
+  )
+})

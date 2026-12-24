@@ -316,3 +316,13 @@ test('the rig is told about every beat, for effects that move in time with the s
   fire(9)
   expect(h.rig.beat.mock.calls.map((c) => c[0])).toEqual([0, 4, 8])
 })
+
+test('nearestStep allows for swing: a tap on the late off-beat belongs to it', async () => {
+  const p = { ...setBpm(createProject(), 120), swing: 0.6 } // odd steps sound 0.075 s late
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  h.state.cb!(10)
+  h.state.cb!(10.125) // step 1 really sounds at 10.2
+  h.state.now = 10.2
+  expect(e.nearestStep()).toMatchObject({ step: 1 })
+})

@@ -18,12 +18,13 @@ import { Transport } from './Transport'
 function Shell({ store }: { store: Store }) {
   const screen = useStore((s) => s.ui.screen)
   const saveError = useStore((s) => s.saveError)
+  const recording = useStore((s) => s.ui.recording)
   const track = useStore(
     (s) => s.project.tracks.find((t) => t.id === s.ui.trackId) ?? s.project.tracks[0],
   )
 
   return (
-    <div className="app" data-screen={screen}>
+    <div className="app" data-screen={screen} data-recording={recording || undefined}>
       <Transport />
       {saveError === CONFLICT_MESSAGE ? (
         <div className="banner" role="alert">
@@ -105,8 +106,11 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
       if (target instanceof HTMLSelectElement) return true
       return target instanceof HTMLInputElement && target.type !== 'range'
     }
+    // A question on screen owns the keyboard; none of the app's keys apply behind it.
+    const inDialog = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[role="dialog"]') !== null
     const onKeyDown = (e: KeyboardEvent) => {
-      if (typing(e.target)) return
+      if (typing(e.target) || inDialog(e.target)) return
       if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         // Space is the transport everywhere, even with a button focused.
         e.preventDefault()
@@ -128,7 +132,7 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
     }
     // A focused button "clicks" when Space is released; that press was ours.
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !typing(e.target)) e.preventDefault()
+      if (e.key === ' ' && !typing(e.target) && !inDialog(e.target)) e.preventDefault()
     }
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('keyup', onKeyUp, true)

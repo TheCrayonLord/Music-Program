@@ -221,14 +221,15 @@ export function PianoRoll() {
     setGhost(null)
   }
 
-  /** A press on a piano key plays it and, while recording, writes it into the pattern. */
-  const hitKey = (pitch: number) => {
+  /**
+   * While recording, a press on a piano key is written into the pattern at once (on the
+   * press, so it can be played in time). True when the press was taken that way.
+   */
+  const recordKey = (pitch: number): boolean => {
     const { recording, strength, noteLength } = store.getState().ui
     const near = recording ? engine.nearestStep() : null
-    if (!near) {
-      engine.preview(trackId, { pitch })
-      return
-    }
+    // In a song, only the pattern on screen is written to: anything else would be invisible.
+    if (!near || near.patternId !== pattern.id) return false
     const velocity = STRENGTH_VELOCITY[strength]
     store.edit((p) => {
       const target = p.patterns.find((pat) => pat.id === near.patternId)
@@ -241,7 +242,9 @@ export function PianoRoll() {
       return addNote(p, near.patternId, trackId, { step: near.step, pitch, lengthSteps, velocity })
     })
     if (!near.upcoming) engine.preview(trackId, { pitch, velocity })
+    return true
   }
+  const keyTaken = useRef(false)
 
   return (
     <div className="piano-roll">
@@ -322,10 +325,13 @@ export function PianoRoll() {
                 aria-label={`${pitchName(pitch)} key`}
                 tabIndex={-1}
                 onPointerDown={(e) => {
-                  if (e.button === 0) hitKey(pitch)
+                  keyTaken.current = e.button === 0 && recordKey(pitch)
                 }}
-                onClick={(e) => {
-                  if (e.detail === 0) hitKey(pitch) // reached with the keyboard
+                // Otherwise a tap plays the key; a press alone may be the start of a scroll.
+                onClick={() => {
+                  const taken = keyTaken.current
+                  keyTaken.current = false
+                  if (!taken) engine.preview(trackId, { pitch })
                 }}
               >
                 {pitch % 12 === 0 ? pitchName(pitch) : ''}

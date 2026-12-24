@@ -38,16 +38,45 @@ test('with Record on while playing, pressing a drum name records a hit on the ne
   expect(engine.preview).not.toHaveBeenCalled()
 })
 
-test('pressing a drum name without Record, or while stopped, only plays the sound', async () => {
+test('without Record, a press alone does nothing (it may be the start of a scroll); a tap plays', async () => {
   const { user, store, engine } = renderApp()
   const before = store.getState().project
   await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  engine.preview.mockClear()
   press(screen.getByRole('button', { name: 'Preview Snare' }))
+  expect(engine.preview).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Preview Snare' }))
+  expect(engine.preview).toHaveBeenCalledTimes(1)
+  // Armed but stopped: still only a preview.
   await user.click(screen.getByRole('button', { name: 'Record' }))
-  engine.nearestStep.mockReturnValue(null)
-  press(screen.getByRole('button', { name: 'Preview Snare' }))
-  expect(store.getState().project).toBe(before)
+  await user.click(screen.getByRole('button', { name: 'Preview Snare' }))
   expect(engine.preview).toHaveBeenCalledTimes(2)
+  expect(store.getState().project).toBe(before)
+})
+
+test('a recorded press is not played a second time by the click that follows it', async () => {
+  const { user, store, engine } = renderApp()
+  const { project } = store.getState()
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  await user.click(screen.getByRole('button', { name: 'Record' }))
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  engine.nearestStep.mockReturnValue({ patternId: project.patterns[0].id, step: 2, upcoming: false })
+  engine.preview.mockClear()
+  await user.click(screen.getByRole('button', { name: 'Preview Rim' })) // press, release, click
+  expect(engine.preview).toHaveBeenCalledTimes(1)
+})
+
+test('in song mode, presses are only recorded into the pattern on screen', async () => {
+  const { addPattern, createProject } = await import('../model/project')
+  const { user, store, engine } = renderApp(addPattern(createProject()))
+  const { project } = store.getState()
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  await user.click(screen.getByRole('button', { name: 'Record' }))
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  // The song has moved on to the second pattern; the first is still the one shown.
+  engine.nearestStep.mockReturnValue({ patternId: project.patterns[1].id, step: 3, upcoming: false })
+  press(screen.getByRole('button', { name: 'Preview Kick' }))
+  expect(store.getState().project).toBe(project)
 })
 
 test('with Record on while playing, pressing a piano key records a note of the chosen length', async () => {

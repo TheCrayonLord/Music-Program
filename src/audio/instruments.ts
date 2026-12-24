@@ -301,6 +301,8 @@ function buildSynth(
     releaseAll() {
       for (const source of sounding) {
         try {
+          // Stop means silence now, whatever the sound's release is set to.
+          source.fadeOut = 0.02
           source.stop()
         } catch {
           // Already over.

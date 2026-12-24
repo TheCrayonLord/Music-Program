@@ -145,11 +145,15 @@ export function TrackSettings() {
   // Recording a sound with the microphone, for the slot it was started from.
   const [taking, setTaking] = useState<Slot | null>(null)
   const take = useRef<Take | null>(null)
+  /** Goes up whenever the settings close or change track, which ends any take in progress. */
+  const visit = useRef(0)
   useEffect(
     () => () => {
       // Leaving the settings, or switching track, throws an unfinished take away.
+      visit.current++
       take.current?.cancel()
       take.current = null
+      setTaking(null)
     },
     [track.id],
   )
@@ -159,7 +163,13 @@ export function TrackSettings() {
     setSampleError('')
     setTaking(slot)
     try {
+      const mine = visit.current
       const started = await startRecording()
+      if (visit.current !== mine) {
+        // The settings were left while the browser was still asking for the microphone.
+        started.cancel()
+        return
+      }
       take.current = started
       const file = await started.finished
       if (take.current !== started) return
@@ -376,7 +386,8 @@ export function TrackSettings() {
         <>
           <h3>Your own sound</h3>
           <p className="settings-note">
-            Play a short audio file as this instrument: each note plays it higher or lower.
+            Play a short audio file as this instrument: each note plays it higher or lower. The
+            sound chosen above then only sets its filter and fade.
           </p>
           <div className="sample-rows">
             <div className="sample-row">

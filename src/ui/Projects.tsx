@@ -54,6 +54,8 @@ export function Projects() {
     working.current = true
     setLocked(true)
     setStatus('')
+    // A file made earlier may no longer match the projects once this is done.
+    setReady(null)
     try {
       await action()
     } finally {
@@ -272,10 +274,10 @@ export function Projects() {
         </button>
       </div>
       <div className="projects-actions">
-        <button className="primary" disabled={busy} onClick={() => void runExport('mp3')}>
+        <button className="primary" disabled={off} onClick={() => void runExport('mp3')}>
           {busy && exporting === 'mp3' ? 'Rendering…' : 'Export MP3'}
         </button>
-        <button disabled={busy} onClick={() => void runExport('wav')}>
+        <button disabled={off} onClick={() => void runExport('wav')}>
           {busy && exporting === 'wav' ? 'Rendering…' : 'Export WAV'}
         </button>
         {ready && (

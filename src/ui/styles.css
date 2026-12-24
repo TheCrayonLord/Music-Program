@@ -1683,3 +1683,9 @@ button.primary {
   color: #fff;
   white-space: nowrap;
 }
+
+/* While recording, a press on a drum name or key is a hit, never the start of a scroll. */
+.app[data-recording] .voice,
+.app[data-recording] .key {
+  touch-action: none;
+}

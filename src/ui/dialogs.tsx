@@ -63,6 +63,20 @@ export function DialogHost() {
     }
   }, [current])
 
+  // The phone's Back button backs out of a question, as Cancel would.
+  useEffect(() => {
+    if (queue.length === 0) return
+    const onBack = () => {
+      for (const q of queue) {
+        if (q.kind === 'confirm') q.resolve(false)
+        else q.resolve(null)
+      }
+      setQueue([])
+    }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [queue])
+
   if (!current) return null
 
   const finish = (go: boolean) => {

@@ -115,7 +115,13 @@ export function createEngine(getProject: () => Project): Engine {
         envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.01 },
         volume: -14,
       }).toDestination()
-      click.triggerAttackRelease(pos.step % 16 === 0 ? 'C6' : 'C5', 0.03, time)
+      // Follows the master volume, so it is never far louder than the song.
+      click.triggerAttackRelease(
+        pos.step % 16 === 0 ? 'C6' : 'C5',
+        0.03,
+        time,
+        Math.max(0.05, (p.masterVolume ?? 1) ** 2),
+      )
     }
     recent = [...recent.slice(-3), { pos, time }]
     tick++
@@ -179,10 +185,16 @@ export function createEngine(getProject: () => Project): Engine {
       if (!playing || !last) return null
       const p = getProject()
       const now = Tone.immediate()
-      const next = { pos: positionAt(p, mode, patternId, tick), time: last.time + stepSeconds(p.bpm) }
+      const stepSec = stepSeconds(p.bpm)
+      // When a step is heard: off-beats are late by the swing.
+      const heard = (s: { pos: StepPosition; time: number }) =>
+        s.time + (s.pos.step % 2 === 1 ? p.swing * stepSec : 0)
+      const next = { pos: positionAt(p, mode, patternId, tick), time: last.time + stepSec }
       let best = { ...next, upcoming: true }
       for (const step of recent) {
-        if (Math.abs(step.time - now) < Math.abs(best.time - now)) best = { ...step, upcoming: false }
+        if (Math.abs(heard(step) - now) < Math.abs(heard(best) - now)) {
+          best = { ...step, upcoming: false }
+        }
       }
       return { patternId: best.pos.patternId, step: best.pos.step, upcoming: best.upcoming }
     },

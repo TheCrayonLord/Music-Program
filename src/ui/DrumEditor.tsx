@@ -165,19 +165,23 @@ export function DrumEditor() {
     [pressResult, setCell],
   )
 
-  /** A press on a drum's name plays it and, while recording, writes it into the pattern. */
-  const hitPad = (voice: DrumVoice) => {
+  /**
+   * While recording, a press on a drum's name is written into the pattern at once (on the
+   * press, so it can be played in time). True when the press was taken that way.
+   */
+  const recordPad = (voice: DrumVoice): boolean => {
     const { recording, strength } = store.getState().ui
     const near = recording ? engine.nearestStep() : null
-    if (near) {
-      store.edit((p) => setHit(p, near.patternId, trackId, voice, near.step, strength))
-      // A step still to come will be played by the loop; sounding it now too would double it.
-      if (near.upcoming) return
+    // In a song, only the pattern on screen is written to: anything else would be invisible.
+    if (!near || near.patternId !== patternId) return false
+    store.edit((p) => setHit(p, near.patternId, trackId, voice, near.step, strength))
+    // A step still to come will be played by the loop; sounding it now too would double it.
+    if (!near.upcoming) {
       engine.preview(trackId, { voice, velocity: STRENGTH_VELOCITY[strength] * mixOf(voice) })
-      return
     }
-    engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * mixOf(voice) })
+    return true
   }
+  const padTaken = useRef(false)
 
   return (
     <div className="drum-editor">
@@ -202,12 +206,15 @@ export function DrumEditor() {
               <button
                 className="voice"
                 aria-label={`Preview ${VOICE_LABELS[voice]}`}
-                // Played on the press, not the release, so that it can be played in time.
                 onPointerDown={(e) => {
-                  if (e.button === 0) hitPad(voice)
+                  padTaken.current = e.button === 0 && recordPad(voice)
                 }}
-                onClick={(e) => {
-                  if (e.detail === 0) hitPad(voice) // reached with the keyboard
+                // Otherwise a tap plays the drum; a press alone may be the start of a scroll.
+                onClick={() => {
+                  const taken = padTaken.current
+                  padTaken.current = false
+                  if (taken) return
+                  engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * mixOf(voice) })
                 }}
               >
                 {VOICE_LABELS[voice]}

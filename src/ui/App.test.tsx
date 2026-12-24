@@ -264,3 +264,21 @@ test('the master volume slider changes the project', () => {
   fireEvent.change(screen.getByRole('slider', { name: 'Master volume' }), { target: { value: '0.4' } })
   expect(store.getState().project.masterVolume).toBe(0.4)
 })
+
+test('while a question is open, Space and undo keys do not reach the app behind it', async () => {
+  const { user, store, engine } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  await user.click(screen.getByRole('button', { name: 'Kick step 1' }))
+  await user.click(screen.getByRole('button', { name: 'Bass settings' }))
+  await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  const dialog = await screen.findByRole('dialog')
+  const before = store.getState().project
+  // On the Cancel button Space would press it, so the keys are sent from the dialog itself.
+  dialog.tabIndex = -1
+  dialog.focus()
+  await user.keyboard(' ')
+  await user.keyboard('{Control>}z{/Control}')
+  expect(engine.play).not.toHaveBeenCalled()
+  expect(store.getState().project).toBe(before)
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+})

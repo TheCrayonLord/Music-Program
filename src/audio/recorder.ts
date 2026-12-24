@@ -49,6 +49,7 @@ export function trimSilence(channels: Float32Array[], sampleRate: number): Float
   if (first < 0) return channels
   const from = Math.max(0, first - Math.round(sampleRate * 0.005))
   const to = Math.min(length, last + 1 + Math.round(sampleRate * 0.05))
+  if (from === 0 && to === length) return channels
   return channels.map((channel) => channel.slice(from, to))
 }
 
@@ -59,9 +60,12 @@ async function toWavFile(blob: Blob): Promise<File> {
   } catch {
     throw new Error("Couldn't read the recording. Try again.")
   }
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
-    buffer.getChannelData(c),
-  )
+  // The timer that ends a take is not exact; a hair over the limit is cut back to it.
+  const most = Math.floor(buffer.sampleRate * MAX_RECORD_SECONDS)
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => {
+    const data = buffer.getChannelData(c)
+    return data.length > most ? data.subarray(0, most) : data
+  })
   if (!channels.some((channel) => channel.some((v) => Math.abs(v) >= SILENCE))) {
     throw new Error("The microphone didn't pick up any sound. Check it is not muted.")
   }

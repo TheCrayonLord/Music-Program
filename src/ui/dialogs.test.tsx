@@ -76,3 +76,11 @@ test('a second question waits for the first', async () => {
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(await second).toBe(false)
 })
+
+test('the phone Back button cancels an open question', async () => {
+  render(<DialogHost />)
+  const answer = askConfirm({ message: 'Delete?', action: 'Delete' })
+  await screen.findByRole('dialog')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  expect(await answer).toBe(false)
+})

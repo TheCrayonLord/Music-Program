@@ -319,3 +319,15 @@ test('the Pump knob sets how much the track ducks on each beat', async () => {
   expect(track().pump).toBe(0.4)
   expect(screen.getByText('40%', { selector: 'output' })).toBeInTheDocument()
 })
+
+test('leaving while the browser is still asking for the microphone cancels the take when it arrives', async () => {
+  const { take } = fakeTake()
+  let allow!: (t: typeof take) => void
+  h.startRecording.mockReturnValue(new Promise((r) => (allow = r)))
+  const { user, store } = await openSettings('Drums')
+  await user.click(screen.getByRole('button', { name: 'Record a sound for Kick' }))
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  await act(async () => allow(take))
+  expect(take.cancel).toHaveBeenCalled()
+  expect(store.getState().project.tracks[0].samples).toBeUndefined()
+})

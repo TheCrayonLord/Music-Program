@@ -5,6 +5,7 @@ import {
   isProject,
   projectSampleIds,
   sanitizeProject,
+  setTrackSample,
   setVoiceSample,
 } from './project'
 
@@ -74,4 +75,36 @@ test('only sounds a drum track can actually play count as used', () => {
   expect(projectSampleIds(odd)).toEqual(['sample-1'])
   odd.tracks[0].samples.kick.name = 'n'.repeat(5000)
   expect(isProject(odd)).toBe(false)
+})
+
+// --- a sound file as a playable instrument ---
+
+test('a synth track can play an imported sound instead of its built-in one', () => {
+  const p = createProject()
+  const bass = p.tracks[1].id
+  const q = setTrackSample(p, bass, { id: 'voice', name: 'My voice' })
+  expect(q.tracks[1].sample).toEqual({ id: 'voice', name: 'My voice', root: 60 })
+  expect(projectSampleIds(q)).toEqual(['voice'])
+  expect(setTrackSample(q, bass, { id: 'voice', name: 'My voice', root: 60 })).toBe(q)
+  const tuned = setTrackSample(q, bass, { id: 'voice', name: 'My voice', root: 48 })
+  expect(tuned.tracks[1].sample?.root).toBe(48)
+  expect(setTrackSample(q, bass, { id: 'voice', name: 'x', root: 500 }).tracks[1].sample?.root).toBe(96)
+  const back = setTrackSample(q, bass, null)
+  expect(back.tracks[1].sample).toBeUndefined()
+  expect(setTrackSample(p, bass, null)).toBe(p)
+  // Drum tracks take sounds per drum, not one for the whole track.
+  expect(setTrackSample(p, p.tracks[0].id, { id: 'voice', name: 'x' })).toBe(p)
+})
+
+test('an instrument sample survives save, load, duplicate and restore under a new id', () => {
+  const base = createProject()
+  const p = setTrackSample(base, base.tracks[1].id, { id: 'voice', name: 'My voice', root: 52 })
+  const stored = JSON.parse(JSON.stringify(p))
+  expect(isProject(stored)).toBe(true)
+  expect(duplicateTrack(p, base.tracks[1].id).tracks[2].sample).toEqual(p.tracks[1].sample)
+  const restored = sanitizeProject(stored, new Map([['voice', 'fresh']]))
+  expect(restored.tracks[1].sample).toEqual({ id: 'fresh', name: 'My voice', root: 52 })
+  expect(sanitizeProject(stored).tracks[1].sample).toBeUndefined()
+  stored.tracks[1].sample.root = 'C'
+  expect(isProject(stored)).toBe(false)
 })

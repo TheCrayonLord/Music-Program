@@ -192,3 +192,38 @@ test('the song exports as an MP3 that is much smaller than the WAV', async ({ pa
   expect(mp3.bytes.length).toBeGreaterThan(50_000)
   expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4)
 })
+
+test('a sound file plays as an instrument, an octave up at twice the pitch', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Bass settings' }).click()
+  await page
+    .getByLabel('Choose a sound file for this instrument')
+    .setInputFiles({ name: 'Beep.wav', mimeType: 'audio/wav', buffer: toneWav() })
+  await expect(page.getByText('Beep', { exact: true })).toBeVisible()
+  // Open the filter fully so it does not colour the measurement.
+  await page.getByRole('slider', { name: 'Cutoff' }).fill('1')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Edit Bass' }).click()
+
+  const exportIt = async () => {
+    await page.getByRole('button', { name: /^Projects/ }).click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export WAV' }).click(),
+    ])
+    const path = await download.path()
+    await page.getByRole('button', { name: 'Close projects' }).click()
+    return crossingsPerSecond(path)
+  }
+
+  // The roll opens around C2..C3 for a bass; C4 (the recorded note) is one octave above C3.
+  const key = page.getByRole('button', { name: 'C3 key' })
+  await key.scrollIntoViewIfNeeded()
+  const box = (await key.boundingBox())!
+  const grid = (await page.getByRole('group', { name: 'Note grid' }).boundingBox())!
+  await page.mouse.click(grid.x + 8, box.y + box.height / 2)
+  // The 1 kHz recording, an octave down: about 1000 zero crossings a second.
+  const low = await exportIt()
+  expect(low).toBeGreaterThan(800)
+  expect(low).toBeLessThan(1200)
+})

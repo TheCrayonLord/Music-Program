@@ -23,6 +23,7 @@ import type {
   Note,
   Pattern,
   Part,
+  InstrumentSample,
   MusicalKey,
   PatternLength,
   SampleRef,
@@ -166,7 +167,8 @@ function isTrack(v: unknown): boolean {
     (v.voiceLevels === undefined ||
       (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum))) &&
     (v.samples === undefined ||
-      (isRecord(v.samples) && Object.values(v.samples).every(isSampleRef)))
+      (isRecord(v.samples) && Object.values(v.samples).every(isSampleRef))) &&
+    (v.sample === undefined || (isSampleRef(v.sample) && isNum((v.sample as { root?: unknown }).root)))
   )
 }
 
@@ -296,6 +298,15 @@ export function sanitizeProject(
         }
       : {}),
     ...(t.kind === 'drums' && t.samples ? keptSamples(t) : {}),
+    ...(t.kind === 'synth' && t.sample && sampleIds.has(t.sample.id)
+      ? {
+          sample: {
+            id: sampleIds.get(t.sample.id)!,
+            name: t.sample.name.trim().slice(0, 60) || 'Sample',
+            root: clamp(Math.round(t.sample.root), PITCH_MIN, PITCH_MAX),
+          },
+        }
+      : {}),
   }))
 
   const patterns: Pattern[] = p.patterns.map((pat, i) => {
@@ -442,10 +453,43 @@ export function setVoiceSample(
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
 }
 
+/**
+ * Makes a synth track play an imported sound, tuned from the note the recording sounds at
+ * (middle C unless given), or (null) goes back to the built-in synth.
+ */
+export function setTrackSample(
+  p: Project,
+  trackId: string,
+  sample: (SampleRef & { root?: number }) | null,
+): Project {
+  const track = findTrack(p, trackId)
+  if (!track || track.kind !== 'synth') return p
+  let changed: Track
+  if (sample === null) {
+    if (!track.sample) return p
+    const { sample: _gone, ...rest } = track
+    changed = rest
+  } else {
+    if (typeof sample.name !== 'string') return p
+    const root = Number.isFinite(sample.root) ? Math.round(sample.root!) : 60
+    const next: InstrumentSample = {
+      id: sample.id,
+      name: sample.name.trim().slice(0, 60) || 'Sample',
+      root: clamp(root, PITCH_MIN, PITCH_MAX),
+    }
+    if (!isSampleRef(next)) return p
+    const now = track.sample
+    if (now && now.id === next.id && now.name === next.name && now.root === next.root) return p
+    changed = { ...track, sample: next }
+  }
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
+}
+
 /** The id of every imported sample the project uses, each once. */
 export function projectSampleIds(p: Project): string[] {
   const ids = new Set<string>()
   for (const track of p.tracks) {
+    if (track.kind === 'synth' && track.sample) ids.add(track.sample.id)
     if (track.kind !== 'drums' || !track.samples) continue
     for (const voice of DRUM_VOICES) {
       const ref = own(track.samples as Record<string, SampleRef>, voice)

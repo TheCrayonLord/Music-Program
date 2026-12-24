@@ -29,13 +29,15 @@ interface TrackNodes {
   setParams(params: SynthParams): void
   /** Drum tracks: which sounds are replaced by imported samples. */
   setSamples(samples: Track['samples']): void
+  /** Synth tracks: the imported sound to play instead of the synth, if any. */
+  setSample(sample: Track['sample']): void
   releaseAll(): void
   dispose(): void
 }
 
 type VoiceNodes = Pick<
   TrackNodes,
-  'trigger' | 'setParams' | 'setSamples' | 'releaseAll' | 'dispose'
+  'trigger' | 'setParams' | 'setSamples' | 'setSample' | 'releaseAll' | 'dispose'
 >
 
 const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
@@ -164,9 +166,11 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
         silence(t.voice, at)
         if (t.voice === 'closedHat') silence('openHat', at)
         playing[t.voice] = source
+        // Only forgotten here, never disposed: Tone disposes a finished source itself when
+        // playing live, and during an export "ended" is reported before any audio has been
+        // rendered, so disposing would silence the hit.
         source.onended = () => {
           if (playing[t.voice] === source) delete playing[t.voice]
-          source.dispose()
         }
         source.start(at, 0, undefined, t.velocity)
         return
@@ -209,6 +213,7 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
     setSamples(next) {
       samples = next
     },
+    setSample() {},
     releaseAll() {
       for (const voice of Object.keys(playing) as DrumVoice[]) silence(voice)
     },
@@ -249,10 +254,30 @@ function buildSynth(
     return poly
   }
   let synth = make()
+  let sample: Track['sample']
+  /** Imported-sound notes that are still sounding. */
+  const sounding = new Set<Tone.ToneBufferSource>()
   return {
     trigger(t, time, stepSec) {
       if (t.kind !== 'note') return
       const length = Math.max(0.03, t.lengthSteps * stepSec * 0.95)
+      const buffer = sample && sampleBuffer(sample.id)
+      if (sample && buffer) {
+        // The recording, sped up or slowed down to the note, through the same filter.
+        const source = new Tone.ToneBufferSource({
+          url: buffer,
+          context: filter.context,
+          playbackRate: 2 ** ((t.pitch - sample.root) / 12),
+          fadeIn: Math.max(0.003, current.attack),
+          fadeOut: Math.max(0.01, current.release),
+        }).connect(filter)
+        sounding.add(source)
+        // Forgotten, not disposed, for the same reason as the drum samples above.
+        source.onended = () => sounding.delete(source)
+        source.start(time, 0, undefined, t.velocity * 0.6)
+        source.stop(time + length)
+        return
+      }
       synth.triggerAttackRelease(midiToHz(t.pitch), length, time, t.velocity)
     },
     setParams(next) {
@@ -265,7 +290,18 @@ function buildSynth(
       if (thickChanged) synth.volume.value = next.thick ? -8.5 : -8
     },
     setSamples() {},
+    setSample(next) {
+      sample = next
+    },
     releaseAll() {
+      for (const source of sounding) {
+        try {
+          source.stop()
+        } catch {
+          // Already over.
+        }
+      }
+      sounding.clear()
       // PolySynth schedules each note's release (and any not-yet-due attack) on a timer that
       // releaseAll() does not cancel. A disposed synth ignores those timers, so replacing it is
       // the only way to guarantee nothing sounds after Stop or cuts into the next Play.
@@ -276,6 +312,8 @@ function buildSynth(
       setTimeout(() => old.dispose(), 60)
     },
     dispose() {
+      for (const source of sounding) source.dispose()
+      sounding.clear()
       synth.dispose()
       filter.dispose()
     },
@@ -373,6 +411,7 @@ export function buildRig(p: Project): Rig {
         }
         if (track.params) nodes.setParams(track.params)
         nodes.setSamples(track.samples)
+        nodes.setSample(track.sample)
         set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
         const tone = toneFilter(track.tone ?? 0)
         set(nodes.panner.pan, Math.min(1, Math.max(-1, track.pan ?? 0)))

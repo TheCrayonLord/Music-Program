@@ -14,6 +14,8 @@ installed to the home screen.
 - **Your own sounds**: in a drum track's ⚙, replace any drum with a short audio file from your
   device (WAV, MP3 and whatever else your browser can play; up to 3 MB and 10 seconds). The
   file is kept on the device and is included in backup files.
+- **A sound file as an instrument**: in a synth track's ⚙, choose an audio file and every note
+  plays it higher or lower. Set **Note** to the note the recording itself sounds at.
 - **Pan and Tone** (in ⚙) place a track left or right and darken or thin its sound.
 - **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose
   whether new hits are soft, normal or loud.

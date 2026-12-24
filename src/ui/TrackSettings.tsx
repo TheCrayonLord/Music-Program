@@ -5,6 +5,7 @@ import {
   moveTrack,
   removeTrack,
   setVoiceLevel,
+  setTrackSample,
   setVoiceSample,
   updateTrack,
   voiceLevel,
@@ -26,6 +27,7 @@ import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '
 import { useStore, useStoreApi } from '../state/store'
 import { ensureSamples, importSample, sampleUnavailable } from '../audio/samples'
 import { askConfirm } from './dialogs'
+import { PITCH_MAX, PITCH_MIN, pitchName } from './pianoRollGeometry'
 import { Knob } from './Knob'
 import { PRESET_LABELS, VOICE_LABELS } from './labels'
 import { usePlayback } from './playback'
@@ -99,7 +101,7 @@ export function TrackSettings() {
   const count = useStore((s) => s.project.tracks.length)
   const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
 
-  const [importing, setImporting] = useState<DrumVoice | null>(null)
+  const [importing, setImporting] = useState<DrumVoice | 'instrument' | null>(null)
   const [sampleError, setSampleError] = useState('')
   useEffect(() => setSampleError(''), [track.id])
   // Whether a sound's audio is here is only known once loading has been tried.
@@ -120,6 +122,21 @@ export function TrackSettings() {
       const sample = await importSample(file)
       store.edit((p) => setVoiceSample(p, trackId, voice, sample))
       engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * voiceLevel(track, voice) })
+    } catch (err) {
+      setSampleError(err instanceof Error ? err.message : "Couldn't use that file.")
+    } finally {
+      setImporting(null)
+    }
+  }
+
+  const chooseInstrument = async (file: File) => {
+    const trackId = track.id
+    setImporting('instrument')
+    setSampleError('')
+    try {
+      const sample = await importSample(file)
+      store.edit((p) => setTrackSample(p, trackId, sample))
+      engine.preview(trackId, { pitch: 60 })
     } catch (err) {
       setSampleError(err instanceof Error ? err.message : "Couldn't use that file.")
     } finally {
@@ -298,6 +315,71 @@ export function TrackSettings() {
               )
             })}
           </ul>
+          <p className="settings-status" role="status">
+            {sampleError}
+          </p>
+        </>
+      )}
+
+      {track.kind === 'synth' && (
+        <>
+          <h3>Your own sound</h3>
+          <p className="settings-note">
+            Play a short audio file as this instrument: each note plays it higher or lower.
+          </p>
+          <div className="sample-rows">
+            <div className="sample-row">
+              {track.sample ? (
+                <>
+                  <span className="sample-name" title={track.sample.name}>
+                    {track.sample.name}
+                    {sampleUnavailable(track.sample.id) && (
+                      <em className="sample-missing"> — not on this device, synth plays</em>
+                    )}
+                  </span>
+                  <button
+                    aria-label="Use the built-in sound"
+                    title="Go back to the built-in sound"
+                    onClick={() => store.edit((p) => setTrackSample(p, track.id, null))}
+                  >
+                    ✕
+                  </button>
+                </>
+              ) : (
+                <label className={importing ? 'file-button disabled' : 'file-button'}>
+                  {importing === 'instrument' ? 'Loading…' : 'Choose file'}
+                  <input
+                    type="file"
+                    accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aif,.aiff"
+                    aria-label="Choose a sound file for this instrument"
+                    disabled={importing !== null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (file) void chooseInstrument(file)
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
+          {track.sample && (
+            <Knob
+              label="Recorded note"
+              shown="Note"
+              min={PITCH_MIN}
+              max={PITCH_MAX}
+              step={1}
+              value={track.sample.root}
+              format={pitchName}
+              onChange={(root) =>
+                store.edit(
+                  (p) => setTrackSample(p, track.id, { ...track.sample!, root }),
+                  `sample-root:${track.id}`,
+                )
+              }
+            />
+          )}
           <p className="settings-status" role="status">
             {sampleError}
           </p>

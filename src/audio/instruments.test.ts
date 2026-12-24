@@ -192,3 +192,42 @@ test('out-of-range pan and envelope values in stored data are tamed before they 
   expect(options.envelope.sustain).toBe(1)
   expect(options.envelope.decay).toBeGreaterThan(0)
 })
+
+test('a synth track with an imported sound plays it at the pitch of each note', async () => {
+  const { setTrackSample } = await import('../model/project')
+  const samples = await import('./samples')
+  h.made.ToneBufferSource = []
+  h.made.PolySynth = []
+  const base = createProject()
+  const bass = base.tracks[1].id
+  const p = setTrackSample(base, bass, { id: 'v', name: 'Voice', root: 60 })
+  const rig = buildRig(p)
+  const note = (pitch: number, time: number) =>
+    rig.trigger({ trackId: bass, kind: 'note', pitch, velocity: 0.5, lengthSteps: 4 }, time, 0.125)
+  const synthNotes = () =>
+    h.made.PolySynth.reduce((n: number, s: any) => n + s.triggerAttackRelease.mock.calls.length, 0)
+
+  note(60, 1) // the audio is not loaded yet: the built-in sound plays
+  expect(h.made.ToneBufferSource).toHaveLength(0)
+  expect(synthNotes()).toBe(1)
+
+  samples.cacheSample('v', { duration: 2 } as AudioBuffer)
+  note(72, 2) // an octave above the note the sound was recorded at
+  note(48, 2) // and an octave below, at the same moment: both sound
+  const [up, down] = h.made.ToneBufferSource
+  expect(up.args[0].playbackRate).toBeCloseTo(2)
+  expect(down.args[0].playbackRate).toBeCloseTo(0.5)
+  expect(up.start).toHaveBeenCalledWith(2, 0, undefined, expect.any(Number))
+  // Held for the length of the note, then faded.
+  expect(up.stop.mock.calls[0][0]).toBeCloseTo(2 + 4 * 0.125 * 0.95)
+  expect(synthNotes()).toBe(1)
+
+  rig.releaseAll()
+  expect(down.stop).toHaveBeenCalledTimes(2)
+
+  rig.sync(setTrackSample(p, bass, null))
+  note(60, 5)
+  expect(h.made.ToneBufferSource).toHaveLength(2)
+  expect(synthNotes()).toBe(2)
+  samples.clearSampleCache()
+})

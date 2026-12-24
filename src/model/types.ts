@@ -81,6 +81,12 @@ export interface SampleRef {
   name: string
 }
 
+/** An imported sound used as a pitched instrument. */
+export interface InstrumentSample extends SampleRef {
+  /** The note the recording itself sounds at (MIDI number); notes are tuned from it. */
+  root: number
+}
+
 export interface Track {
   id: string
   name: string
@@ -104,6 +110,8 @@ export interface Track {
   voiceLevels?: Partial<Record<DrumVoice, number>>
   /** Drum tracks: sounds replaced by an imported audio file. */
   samples?: Partial<Record<DrumVoice, SampleRef>>
+  /** Synth tracks: an imported sound played at the pitch of each note, instead of the synth. */
+  sample?: InstrumentSample
 }
 
 export interface Note {

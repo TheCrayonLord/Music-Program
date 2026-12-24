@@ -206,9 +206,21 @@ test('a file that cannot be used shows the reason and changes nothing', async ()
   expect(store.getState().project.tracks[0].samples).toBeUndefined()
 })
 
-test('synth tracks have no sound files to choose', async () => {
-  await openSettings('Bass')
-  expect(screen.queryByLabelText(/Choose a sound file/)).not.toBeInTheDocument()
+test('a synth track can be given one sound file to play as its instrument, and tuned', async () => {
+  h.importSample.mockResolvedValue({ id: 's9', name: 'Hum' })
+  const { user, store } = await openSettings('Bass')
+  expect(screen.queryByLabelText(/Choose a sound file for Kick/)).not.toBeInTheDocument()
+  await user.upload(
+    screen.getByLabelText('Choose a sound file for this instrument'),
+    new File(['x'], 'Hum.wav', { type: 'audio/wav' }),
+  )
+  expect(await screen.findByText('Hum')).toBeInTheDocument()
+  expect(store.getState().project.tracks[1].sample).toEqual({ id: 's9', name: 'Hum', root: 60 })
+  fireEvent.change(screen.getByRole('slider', { name: 'Recorded note' }), { target: { value: '57' } })
+  expect(store.getState().project.tracks[1].sample?.root).toBe(57)
+  expect(screen.getByText('A3')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Use the built-in sound' }))
+  expect(store.getState().project.tracks[1].sample).toBeUndefined()
 })
 
 test('a sound whose audio is not on this device is marked, so the built-in drum is no surprise', async () => {

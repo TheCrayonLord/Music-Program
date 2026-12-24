@@ -25,6 +25,8 @@ import {
 } from '../model/types'
 import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
+import { canRecord, startRecording } from '../audio/recorder'
+import type { Take } from '../audio/recorder'
 import { ensureSamples, importSample, sampleUnavailable } from '../audio/samples'
 import { askConfirm } from './dialogs'
 import { PITCH_MAX, PITCH_MIN, pitchName } from './pianoRollGeometry'
@@ -83,13 +85,15 @@ function NameField({ track }: { track: Track }) {
   )
 }
 
+type Slot = DrumVoice | 'instrument'
+
 export function TrackSettings() {
   const store = useStoreApi()
   const track = useStore(
     (s) => s.project.tracks.find((t) => t.id === s.ui.trackId) ?? s.project.tracks[0],
   )
   const canDelete = useStore((s) => s.project.tracks.length > 1)
-  const { engine } = usePlayback()
+  const { engine, stop } = usePlayback()
   // Let the sound be heard at its new level while the slider moves, but not as a machine gun.
   const lastPreview = useRef(0)
   const previewVoice = (voice: DrumVoice, level: number) => {
@@ -101,7 +105,8 @@ export function TrackSettings() {
   const count = useStore((s) => s.project.tracks.length)
   const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
 
-  const [importing, setImporting] = useState<DrumVoice | 'instrument' | null>(null)
+  const [importing, setImporting] = useState<Slot | null>(null)
+  const recordable = canRecord()
   const [sampleError, setSampleError] = useState('')
   useEffect(() => setSampleError(''), [track.id])
   // Whether a sound's audio is here is only known once loading has been tried.
@@ -114,35 +119,80 @@ export function TrackSettings() {
     }
   }, [store, track.samples])
 
-  const chooseSample = async (voice: DrumVoice, file: File) => {
+  /** Puts an audio file in a slot: one drum of a kit, or the instrument of a synth track. */
+  const useFile = async (slot: Slot, file: File) => {
     const trackId = track.id
-    setImporting(voice)
+    setImporting(slot)
     setSampleError('')
     try {
       const sample = await importSample(file)
-      store.edit((p) => setVoiceSample(p, trackId, voice, sample))
-      engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * voiceLevel(track, voice) })
+      if (slot === 'instrument') {
+        store.edit((p) => setTrackSample(p, trackId, sample))
+        engine.preview(trackId, { pitch: 60 })
+      } else {
+        store.edit((p) => setVoiceSample(p, trackId, slot, sample))
+        engine.preview(trackId, { voice: slot, velocity: DEFAULT_VELOCITY * voiceLevel(track, slot) })
+      }
     } catch (err) {
       setSampleError(err instanceof Error ? err.message : "Couldn't use that file.")
     } finally {
       setImporting(null)
     }
   }
+  const chooseSample = (voice: DrumVoice, file: File) => useFile(voice, file)
+  const chooseInstrument = (file: File) => useFile('instrument', file)
 
-  const chooseInstrument = async (file: File) => {
-    const trackId = track.id
-    setImporting('instrument')
+  // Recording a sound with the microphone, for the slot it was started from.
+  const [taking, setTaking] = useState<Slot | null>(null)
+  const take = useRef<Take | null>(null)
+  useEffect(
+    () => () => {
+      // Leaving the settings, or switching track, throws an unfinished take away.
+      take.current?.cancel()
+      take.current = null
+    },
+    [track.id],
+  )
+  const record = async (slot: Slot) => {
+    if (taking !== null || importing !== null) return
+    stop() // the song must not be playing into the microphone
     setSampleError('')
+    setTaking(slot)
     try {
-      const sample = await importSample(file)
-      store.edit((p) => setTrackSample(p, trackId, sample))
-      engine.preview(trackId, { pitch: 60 })
+      const started = await startRecording()
+      take.current = started
+      const file = await started.finished
+      if (take.current !== started) return
+      take.current = null
+      setTaking(null)
+      await useFile(slot, file)
     } catch (err) {
-      setSampleError(err instanceof Error ? err.message : "Couldn't use that file.")
+      const message = err instanceof Error ? err.message : "Couldn't record."
+      if (message !== 'Recording cancelled') setSampleError(message)
     } finally {
-      setImporting(null)
+      setTaking((now) => (now === slot ? null : now))
     }
   }
+  const recordButton = (slot: Slot, what: string) =>
+    !recordable ? null : taking === slot ? (
+      <button
+        className="record-stop"
+        aria-label="Stop recording"
+        onClick={() => void take.current?.stop()}
+      >
+        ■ Stop
+      </button>
+    ) : (
+      <button
+        className="record-start"
+        aria-label={`Record a sound for ${what}`}
+        title="Record with the microphone (up to 10 seconds)"
+        disabled={taking !== null || importing !== null}
+        onClick={() => void record(slot)}
+      >
+        ● Rec
+      </button>
+    )
 
   const duplicate = () => {
     const before = store.getState().project.tracks.length
@@ -296,13 +346,13 @@ export function TrackSettings() {
                       </button>
                     </>
                   ) : (
-                    <label className={importing ? 'file-button disabled' : 'file-button'}>
+                    <label className={importing || taking ? 'file-button disabled' : 'file-button'}>
                       {importing === voice ? 'Loading…' : 'Choose file'}
                       <input
                         type="file"
                         accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aif,.aiff"
                         aria-label={`Choose a sound file for ${VOICE_LABELS[voice]}`}
-                        disabled={importing !== null}
+                        disabled={importing !== null || taking !== null}
                         onChange={(e) => {
                           const file = e.target.files?.[0]
                           e.target.value = ''
@@ -311,6 +361,7 @@ export function TrackSettings() {
                       />
                     </label>
                   )}
+                  {!sample && recordButton(voice, VOICE_LABELS[voice])}
                 </li>
               )
             })}
@@ -346,13 +397,13 @@ export function TrackSettings() {
                   </button>
                 </>
               ) : (
-                <label className={importing ? 'file-button disabled' : 'file-button'}>
+                <label className={importing || taking ? 'file-button disabled' : 'file-button'}>
                   {importing === 'instrument' ? 'Loading…' : 'Choose file'}
                   <input
                     type="file"
                     accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aif,.aiff"
                     aria-label="Choose a sound file for this instrument"
-                    disabled={importing !== null}
+                    disabled={importing !== null || taking !== null}
                     onChange={(e) => {
                       const file = e.target.files?.[0]
                       e.target.value = ''
@@ -361,6 +412,7 @@ export function TrackSettings() {
                   />
                 </label>
               )}
+              {!track.sample && recordButton('instrument', 'this instrument')}
             </div>
           </div>
           {track.sample && (

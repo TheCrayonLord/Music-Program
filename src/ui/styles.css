@@ -1657,3 +1657,29 @@ button.primary {
   justify-content: center;
   position: relative;
 }
+
+/* ---------- recording a sound with the microphone ---------- */
+
+.sample-rows li:has(.record-start),
+.sample-rows li:has(.record-stop) {
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+}
+
+.sample-rows li:has(.record-start) .file-button,
+.sample-rows li:has(.record-stop) .file-button,
+.sample-row:has(.record-start) .file-button,
+.sample-row:has(.record-stop) .file-button {
+  grid-column: auto;
+}
+
+.record-start {
+  color: #ff7b80;
+  white-space: nowrap;
+}
+
+.record-stop {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+  white-space: nowrap;
+}

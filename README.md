@@ -14,6 +14,8 @@ installed to the home screen.
 - **Your own sounds**: in a drum track's ⚙, replace any drum with a short audio file from your
   device (WAV, MP3 and whatever else your browser can play; up to 3 MB and 10 seconds). The
   file is kept on the device and is included in backup files.
+- **Record a sound**: next to each "Choose file" button, **● Rec** records up to 10 seconds
+  with the microphone and uses the take; silence before and after is trimmed.
 - **A sound file as an instrument**: in a synth track's ⚙, choose an audio file and every note
   plays it higher or lower. Set **Note** to the note the recording itself sounds at.
 - **Pan and Tone** (in ⚙) place a track left or right and darken or thin its sound.
@@ -28,6 +30,11 @@ installed to the home screen.
   with **+**, reorder them with ◀ ▶.
 - **Pattern / Song** at the top chooses whether Play loops the current pattern or plays the
   song, starting from the selected block.
+- **Key and chords** (piano roll): choose a key and scale and notes snap to it, with the notes
+  outside it shaded. With **Chords** on, one tap adds a three-note chord of the key.
+- **● (record) and metronome** at the top: with record on while playing, pressing a drum's name
+  or a piano key writes it into the pattern on the nearest step. The metronome clicks on
+  every beat and is never part of an export.
 - On a computer: **Space** plays and stops, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes.
 - **☰** opens your projects. Everything saves automatically on the device. **Export MP3** and
   **Export WAV** render the song to an audio file (MP3 is far smaller; WAV is uncompressed). **Back up to file** saves the open project as a small file you

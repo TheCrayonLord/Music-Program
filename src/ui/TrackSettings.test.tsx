@@ -4,9 +4,16 @@ import { SYNTH_PRESETS } from '../audio/presets'
 import { answerDialog, renderApp } from './test-utils'
 
 const h = vi.hoisted(() => ({
+  canRecord: vi.fn(() => true),
+  startRecording: vi.fn(),
   importSample: vi.fn(),
   ensureSamples: vi.fn(async () => {}),
   sampleUnavailable: vi.fn((_id: string) => false),
+}))
+vi.mock('../audio/recorder', () => ({
+  canRecord: h.canRecord,
+  startRecording: h.startRecording,
+  MAX_RECORD_SECONDS: 10,
 }))
 vi.mock('../audio/samples', () => ({
   importSample: h.importSample,
@@ -233,4 +240,73 @@ test('a sound whose audio is not on this device is marked, so the built-in drum 
   )
   expect(await screen.findByText(/not on this device/i)).toBeInTheDocument()
   h.sampleUnavailable.mockImplementation(() => false)
+})
+
+// --- recording with the microphone ---
+
+function fakeTake(file = new File(['x'], 'Recording.wav', { type: 'audio/wav' })) {
+  let finish!: (f: File) => void
+  let fail!: (e: Error) => void
+  const finished = new Promise<File>((res, rej) => {
+    finish = res
+    fail = rej
+  })
+  finished.catch(() => {})
+  const take = {
+    finished,
+    stop: vi.fn(() => {
+      finish(file)
+      return finished
+    }),
+    cancel: vi.fn(() => fail(new Error('Recording cancelled'))),
+  }
+  return { take, file }
+}
+
+test('a drum can be recorded with the microphone: Record, then Stop, and the take replaces it', async () => {
+  const { take, file } = fakeTake()
+  h.startRecording.mockResolvedValue(take)
+  h.importSample.mockResolvedValue({ id: 'rec1', name: 'Recording' })
+  const { user, store } = await openSettings('Drums')
+  await user.click(screen.getByRole('button', { name: 'Record a sound for Clap' }))
+  const stop = await screen.findByRole('button', { name: 'Stop recording' })
+  // Nothing else can be started meanwhile.
+  expect(screen.getByRole('button', { name: 'Record a sound for Kick' })).toBeDisabled()
+  await user.click(stop)
+  await screen.findByText('Recording')
+  expect(h.importSample).toHaveBeenCalledWith(file)
+  expect(store.getState().project.tracks[0].samples).toEqual({ clap: { id: 'rec1', name: 'Recording' } })
+})
+
+test('a synth track can record its instrument sound', async () => {
+  const { take } = fakeTake()
+  h.startRecording.mockResolvedValue(take)
+  h.importSample.mockResolvedValue({ id: 'rec2', name: 'Recording' })
+  const { user, store } = await openSettings('Bass')
+  await user.click(screen.getByRole('button', { name: 'Record a sound for this instrument' }))
+  await user.click(await screen.findByRole('button', { name: 'Stop recording' }))
+  await screen.findByText('Recording')
+  expect(store.getState().project.tracks[1].sample).toMatchObject({ id: 'rec2' })
+})
+
+test('a refused microphone shows why, and leaving the settings cancels a take', async () => {
+  h.startRecording.mockRejectedValueOnce(new Error('The microphone is not available.'))
+  const { user, store } = await openSettings('Drums')
+  await user.click(screen.getByRole('button', { name: 'Record a sound for Kick' }))
+  expect(await screen.findByText('The microphone is not available.')).toBeInTheDocument()
+
+  const { take } = fakeTake()
+  h.startRecording.mockResolvedValue(take)
+  await user.click(screen.getByRole('button', { name: 'Record a sound for Kick' }))
+  await screen.findByRole('button', { name: 'Stop recording' })
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  expect(take.cancel).toHaveBeenCalled()
+  expect(store.getState().project.tracks[0].samples).toBeUndefined()
+})
+
+test('without a microphone the record buttons are not shown', async () => {
+  h.canRecord.mockReturnValue(false)
+  await openSettings('Drums')
+  expect(screen.queryByRole('button', { name: /Record a sound/ })).not.toBeInTheDocument()
+  h.canRecord.mockReturnValue(true)
 })

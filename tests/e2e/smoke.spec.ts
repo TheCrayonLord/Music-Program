@@ -227,3 +227,26 @@ test('a sound file plays as an instrument, an octave up at twice the pitch', asy
   expect(low).toBeGreaterThan(800)
   expect(low).toBeLessThan(1200)
 })
+
+test('a drum can be recorded with the microphone and is then used in the kit', async ({
+  browser,
+}, testInfo) => {
+  // Chromium's fake microphone plays a steady beep, which stands in for a clap or a voice.
+  const context = await browser.newContext({
+    viewport: testInfo.project.use.viewport,
+    hasTouch: testInfo.project.use.hasTouch,
+    baseURL: testInfo.project.use.baseURL,
+    permissions: ['microphone'],
+  })
+  const page = await context.newPage()
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Drums settings' }).click()
+  await page.getByRole('button', { name: 'Record a sound for Kick' }).click()
+  await page.getByRole('button', { name: 'Stop recording' }).waitFor()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await expect(page.getByText('Recording', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use the built-in Kick' })).toBeVisible()
+  await context.close()
+})

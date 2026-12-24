@@ -164,6 +164,7 @@ function isTrack(v: unknown): boolean {
     (v.kind === 'drums' || isSynthParams(v.params)) &&
     (v.pan === undefined || isNum(v.pan)) &&
     (v.tone === undefined || isNum(v.tone)) &&
+    (v.pump === undefined || isNum(v.pump)) &&
     (v.voiceLevels === undefined ||
       (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum))) &&
     (v.samples === undefined ||
@@ -287,6 +288,7 @@ export function sanitizeProject(
     delaySend: clamp(t.delaySend, 0, 1),
     ...(t.pan ? { pan: clamp(t.pan, -1, 1) } : {}),
     ...(t.tone ? { tone: clamp(t.tone, -1, 1) } : {}),
+    ...(t.pump ? { pump: clamp(t.pump, 0, 1) } : {}),
     ...(t.kind === 'drums' && t.voiceLevels
       ? {
           voiceLevels: Object.fromEntries(
@@ -588,10 +590,10 @@ export function updateTrack(
   for (const key of ['volume', 'reverbSend', 'delaySend'] as const) {
     next[key] = Number.isFinite(next[key]) ? clamp(next[key], 0, 1) : track[key]
   }
-  for (const key of ['pan', 'tone'] as const) {
+  for (const key of ['pan', 'tone', 'pump'] as const) {
     const value = next[key]
     if (value === undefined) continue
-    const cleaned = Number.isFinite(value) ? clamp(value, -1, 1) : (track[key] ?? 0)
+    const cleaned = Number.isFinite(value) ? clamp(value, key === 'pump' ? 0 : -1, 1) : (track[key] ?? 0)
     // Centre/off is stored as "not set", so a project that never used it stays unchanged.
     if (cleaned === 0 && track[key] === undefined) delete next[key]
     else next[key] = cleaned

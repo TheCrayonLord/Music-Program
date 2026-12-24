@@ -42,3 +42,20 @@ test('tone maps to a low-pass when turned down and a high-pass when turned up', 
   expect(toneFilter(-0.5).lowpass).toBeCloseTo(2000)
   expect(toneFilter(NaN)).toEqual({ lowpass: 20000, highpass: 10 })
 })
+
+test('pump is a 0 to 1 amount per track that is kept through save, restore and duplicate', () => {
+  const p = createProject()
+  const id = p.tracks[1].id
+  expect(updateTrack(p, id, { pump: 0 })).toBe(p)
+  const q = updateTrack(p, id, { pump: 0.6 })
+  expect(q.tracks[1].pump).toBe(0.6)
+  expect(updateTrack(q, id, { pump: 9 }).tracks[1].pump).toBe(1)
+  expect(updateTrack(q, id, { pump: -1 }).tracks[1].pump).toBe(0)
+  expect(updateTrack(q, id, { pump: NaN })).toBe(q)
+  const stored = JSON.parse(JSON.stringify(q))
+  expect(isProject(stored)).toBe(true)
+  expect(sanitizeProject(stored).tracks[1].pump).toBe(0.6)
+  expect(duplicateTrack(q, id).tracks[2].pump).toBe(0.6)
+  stored.tracks[1].pump = 'lots'
+  expect(isProject(stored)).toBe(false)
+})

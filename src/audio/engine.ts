@@ -60,6 +60,7 @@ export function positionAt(
 export function fireStep(p: Project, rig: Rig, pos: StepPosition, time: number): number {
   const stepSec = stepSeconds(p.bpm)
   const at = time + (pos.step % 2 === 1 ? p.swing * stepSec : 0)
+  if (pos.step % 4 === 0) rig.beat(time, stepSec)
   for (const trigger of stepTriggers(p, pos.patternId, pos.step)) {
     rig.trigger(trigger, at, stepSec)
   }

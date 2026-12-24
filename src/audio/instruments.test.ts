@@ -6,7 +6,13 @@ const h = vi.hoisted(() => {
   const node = (name: string) =>
     class {
       disposed = false
-      gain = { value: 0, rampTo: vi.fn() }
+      gain = {
+        value: 0,
+        rampTo: vi.fn(),
+        cancelScheduledValues: vi.fn(),
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+      }
       volume = { value: 0, rampTo: vi.fn() }
       frequency = { value: 0, rampTo: vi.fn() }
       delayTime = { value: 0, rampTo: vi.fn() }
@@ -230,4 +236,29 @@ test('a synth track with an imported sound plays it at the pitch of each note', 
   expect(h.made.ToneBufferSource).toHaveLength(2)
   expect(synthNotes()).toBe(2)
   samples.clearSampleCache()
+})
+
+test('on each beat a track with pump ducks and swells back; other tracks are left alone', async () => {
+  const { updateTrack } = await import('../model/project')
+  h.made.Gain = []
+  const base = createProject()
+  const p = updateTrack(base, base.tracks[1].id, { pump: 0.5 })
+  const rig = buildRig(p)
+  rig.beat(2, 0.125)
+  const ducked = h.made.Gain.filter((g: any) => g.gain.setValueAtTime.mock.calls.length > 0)
+  expect(ducked).toHaveLength(1)
+  const [level, at] = ducked[0].gain.setValueAtTime.mock.calls[0]
+  expect(at).toBe(2)
+  expect(level).toBeGreaterThan(0.4)
+  expect(level).toBeLessThan(0.7)
+  const [back, when] = ducked[0].gain.linearRampToValueAtTime.mock.calls[0]
+  expect(back).toBe(1)
+  expect(when).toBeGreaterThan(2.3)
+  expect(when).toBeLessThan(2.5) // back up before the next beat
+
+  // Turned off again, the next beat does nothing and the level is restored.
+  rig.sync(updateTrack(p, base.tracks[1].id, { pump: 0 }))
+  ducked[0].gain.setValueAtTime.mockClear()
+  rig.beat(3, 0.125)
+  expect(ducked[0].gain.setValueAtTime).not.toHaveBeenCalled()
 })

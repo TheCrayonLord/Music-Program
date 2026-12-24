@@ -20,7 +20,13 @@ const h = vi.hoisted(() => {
     start: vi.fn(),
     stop: vi.fn(),
   }
-  const rig = { trigger: vi.fn(), sync: vi.fn(), releaseAll: vi.fn(), dispose: vi.fn() }
+  const rig = {
+    trigger: vi.fn(),
+    beat: vi.fn(),
+    sync: vi.fn(),
+    releaseAll: vi.fn(),
+    dispose: vi.fn(),
+  }
   return { state, transport, rig }
 })
 
@@ -301,4 +307,12 @@ test('nearestStep wraps to the start of the pattern at its end', async () => {
   for (let i = 0; i < 16; i++) h.state.cb!(i * 0.125)
   h.state.now = 15 * 0.125 + 0.1
   expect(e.nearestStep()).toMatchObject({ step: 0, upcoming: true, patternId: p.patterns[0].id })
+})
+
+test('the rig is told about every beat, for effects that move in time with the song', async () => {
+  const p = createProject()
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  fire(9)
+  expect(h.rig.beat.mock.calls.map((c) => c[0])).toEqual([0, 4, 8])
 })

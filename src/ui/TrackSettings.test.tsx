@@ -310,3 +310,12 @@ test('without a microphone the record buttons are not shown', async () => {
   expect(screen.queryByRole('button', { name: /Record a sound/ })).not.toBeInTheDocument()
   h.canRecord.mockReturnValue(true)
 })
+
+test('the Pump knob sets how much the track ducks on each beat', async () => {
+  const { track } = await openSettings('Bass')
+  // Tone and Pump both start switched off.
+  expect(screen.getAllByText('Off', { selector: 'output' })).toHaveLength(2)
+  fireEvent.change(screen.getByRole('slider', { name: 'Pump' }), { target: { value: '0.4' } })
+  expect(track().pump).toBe(0.4)
+  expect(screen.getByText('40%', { selector: 'output' })).toBeInTheDocument()
+})

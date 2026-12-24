@@ -18,7 +18,8 @@ installed to the home screen.
   with the microphone and uses the take; silence before and after is trimmed.
 - **A sound file as an instrument**: in a synth track's ⚙, choose an audio file and every note
   plays it higher or lower. Set **Note** to the note the recording itself sounds at.
-- **Pan and Tone** (in ⚙) place a track left or right and darken or thin its sound.
+- **Pan, Tone and Pump** (in ⚙): place a track left or right, darken or thin its sound, and
+  make it duck on every beat and swell back.
 - **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose
   whether new hits are soft, normal or loud.
 - **Synth tracks** have a piano roll: tap to add a note, drag it to move it, drag its right end

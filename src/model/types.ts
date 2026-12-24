@@ -106,6 +106,11 @@ export interface Track {
    * -1 to 1; absent or 0 means off.
    */
   tone?: number
+  /**
+   * Ducks the track on every beat and lets it swell back, the "pumping" of dance music.
+   * 0 to 1; absent or 0 means off.
+   */
+  pump?: number
   /** Drum tracks: level of each sound, 0 to 1. A sound that is not listed is at full level. */
   voiceLevels?: Partial<Record<DrumVoice, number>>
   /** Drum tracks: sounds replaced by an imported audio file. */

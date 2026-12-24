@@ -457,6 +457,15 @@ export function TrackSettings() {
         format={toneText}
         onChange={(tone) => patch({ tone }, 'tone')}
       />
+      <Knob
+        label="Pump"
+        min={0}
+        max={1}
+        step={0.05}
+        value={track.pump ?? 0}
+        format={(v) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`)}
+        onChange={(pump) => patch({ pump }, 'pump')}
+      />
 
       <h3>Effects</h3>
       <Knob

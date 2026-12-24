@@ -10,6 +10,8 @@ import { sampleBuffer } from './samples'
 export interface Rig {
   /** Start one sound at an audio-clock time. stepSec is the current length of a sixteenth. */
   trigger(t: Trigger, time: number, stepSec: number): void
+  /** Called at the start of every beat, for effects that move in time with the song. */
+  beat(time: number, stepSec: number): void
   /** Make the audio graph match the project: tracks, volumes, sends, sound settings. */
   sync(p: Project): void
   /** Silence every held note. */
@@ -21,6 +23,9 @@ interface TrackNodes {
   key: string
   out: Tone.Gain
   panner: Tone.Panner
+  /** Ducked on each beat by the pump effect; 1 otherwise. */
+  pumpGain: Tone.Gain
+  pump: number
   toneLow: Tone.Filter
   toneHigh: Tone.Filter
   reverbSend: Tone.Gain
@@ -358,7 +363,8 @@ export function buildRig(p: Project): Rig {
     const toneLow = new Tone.Filter({ frequency: 20000, type: 'lowpass', Q: 0.707 })
     const toneHigh = new Tone.Filter({ frequency: 10, type: 'highpass', Q: 0.707 })
     const panner = new Tone.Panner(0)
-    input.chain(toneLow, toneHigh, panner, out)
+    const pumpGain = new Tone.Gain(1)
+    input.chain(toneLow, toneHigh, pumpGain, panner, out)
     const voice =
       track.kind === 'drums'
         ? buildDrums(track.preset as DrumKit, input)
@@ -367,6 +373,8 @@ export function buildRig(p: Project): Rig {
       key,
       out,
       panner,
+      pumpGain,
+      pump: 0,
       toneLow,
       toneHigh,
       reverbSend,
@@ -374,7 +382,7 @@ export function buildRig(p: Project): Rig {
       ...voice,
       dispose() {
         voice.dispose()
-        for (const n of [input, toneLow, toneHigh, panner]) n.dispose()
+        for (const n of [input, toneLow, toneHigh, pumpGain, panner]) n.dispose()
         out.dispose()
         reverbSend.dispose()
         delaySend.dispose()
@@ -389,6 +397,16 @@ export function buildRig(p: Project): Rig {
       } catch (err) {
         // One bad trigger must never stop the transport.
         console.warn('trigger failed', err)
+      }
+    },
+    beat(time, stepSec) {
+      for (const nodes of tracks.values()) {
+        if (nodes.pump === 0) continue
+        const gain = nodes.pumpGain.gain
+        // Down at once, then back up over most of the beat.
+        gain.cancelScheduledValues(time)
+        gain.setValueAtTime(1 - nodes.pump * 0.9, time)
+        gain.linearRampToValueAtTime(1, time + stepSec * 3.2)
       }
     },
     sync(project) {
@@ -413,6 +431,13 @@ export function buildRig(p: Project): Rig {
         nodes.setSamples(track.samples)
         nodes.setSample(track.sample)
         set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
+        const pump = Math.min(1, Math.max(0, track.pump ?? 0))
+        if (pump === 0 && nodes.pump !== 0) {
+          // Switched off mid-swell: go straight back to full level.
+          nodes.pumpGain.gain.cancelScheduledValues(0)
+          nodes.pumpGain.gain.rampTo(1, 0.02)
+        }
+        nodes.pump = pump
         const tone = toneFilter(track.tone ?? 0)
         set(nodes.panner.pan, Math.min(1, Math.max(-1, track.pan ?? 0)))
         set(nodes.toneLow.frequency, tone.lowpass)

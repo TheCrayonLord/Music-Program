@@ -7,6 +7,7 @@ import {
   setVoiceLevel,
   setTrackSample,
   setEq,
+  trimSample,
   setVoiceSample,
   updateTrack,
   voiceLevel,
@@ -28,8 +29,10 @@ import {
 } from '../model/types'
 import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
+import { SampleEditor } from './SampleEditor'
 import { canRecord, startRecording } from '../audio/recorder'
 import type { Take } from '../audio/recorder'
+import type { Trim } from '../model/project'
 import { ensureSamples, importSample, sampleUnavailable } from '../audio/samples'
 import { askConfirm } from './dialogs'
 import { PITCH_MAX, PITCH_MIN, pitchName } from './pianoRollGeometry'
@@ -147,6 +150,26 @@ export function TrackSettings() {
   }
   const chooseSample = (voice: DrumVoice, file: File) => useFile(voice, file)
   const chooseInstrument = (file: File) => useFile('instrument', file)
+
+  // Which imported sound has its Edit panel open.
+  const [editing, setEditing] = useState<Slot | null>(null)
+  useEffect(() => setEditing(null), [track.id])
+  const hear = (slot: Slot) => {
+    if (slot === 'instrument') engine.preview(track.id, { pitch: track.sample?.root ?? 60 })
+    else engine.preview(track.id, { voice: slot, velocity: DEFAULT_VELOCITY * voiceLevel(track, slot) })
+  }
+  const trim = (slot: Slot, patch: Trim) =>
+    store.edit((p) => trimSample(p, track.id, slot, patch), `trim:${track.id}:${slot}`)
+  const editButton = (slot: Slot, what: string) => (
+    <button
+      aria-label={`Edit the sound of ${what}`}
+      aria-expanded={editing === slot}
+      title="Trim or reverse"
+      onClick={() => setEditing((now) => (now === slot ? null : slot))}
+    >
+      ✂
+    </button>
+  )
 
   // Recording a sound with the microphone, for the slot it was started from.
   const [taking, setTaking] = useState<Slot | null>(null)
@@ -353,13 +376,23 @@ export function TrackSettings() {
                           <em className="sample-missing"> — not on this device, built-in plays</em>
                         )}
                       </span>
-                      <button
-                        aria-label={`Use the built-in ${VOICE_LABELS[voice]}`}
-                        title="Go back to the built-in sound"
-                        onClick={() => store.edit((p) => setVoiceSample(p, track.id, voice, null))}
-                      >
-                        ✕
-                      </button>
+                      <span className="sample-actions">
+                        {editButton(voice, VOICE_LABELS[voice])}
+                        <button
+                          aria-label={`Use the built-in ${VOICE_LABELS[voice]}`}
+                          title="Go back to the built-in sound"
+                          onClick={() => store.edit((p) => setVoiceSample(p, track.id, voice, null))}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                      {editing === voice && (
+                        <SampleEditor
+                          sample={sample}
+                          onTrim={(patch) => trim(voice, patch)}
+                          onHear={() => hear(voice)}
+                        />
+                      )}
                     </>
                   ) : (
                     <label className={importing || taking ? 'file-button disabled' : 'file-button'}>
@@ -405,13 +438,23 @@ export function TrackSettings() {
                       <em className="sample-missing"> — not on this device, synth plays</em>
                     )}
                   </span>
-                  <button
-                    aria-label="Use the built-in sound"
-                    title="Go back to the built-in sound"
-                    onClick={() => store.edit((p) => setTrackSample(p, track.id, null))}
-                  >
-                    ✕
-                  </button>
+                  <span className="sample-actions">
+                    {editButton('instrument', 'this instrument')}
+                    <button
+                      aria-label="Use the built-in sound"
+                      title="Go back to the built-in sound"
+                      onClick={() => store.edit((p) => setTrackSample(p, track.id, null))}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                  {editing === 'instrument' && (
+                    <SampleEditor
+                      sample={track.sample}
+                      onTrim={(patch) => trim('instrument', patch)}
+                      onHear={() => hear('instrument')}
+                    />
+                  )}
                 </>
               ) : (
                 <label className={importing || taking ? 'file-button disabled' : 'file-button'}>

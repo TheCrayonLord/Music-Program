@@ -79,6 +79,11 @@ export interface SampleRef {
   id: string
   /** Shown in the track settings; usually the file name. */
   name: string
+  /** Where the kept part begins and ends, as fractions of the sound. Absent: 0 and 1. */
+  start?: number
+  end?: number
+  /** Played backwards. */
+  reverse?: boolean
 }
 
 /** An imported sound used as a pitched instrument. */

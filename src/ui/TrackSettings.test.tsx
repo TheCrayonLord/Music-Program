@@ -19,6 +19,7 @@ vi.mock('../audio/samples', () => ({
   importSample: h.importSample,
   ensureSamples: h.ensureSamples,
   sampleUnavailable: h.sampleUnavailable,
+  samplePeaks: () => [0.2, 0.9, 0.5, 0.1],
 }))
 
 afterEach(() => vi.restoreAllMocks())
@@ -339,4 +340,38 @@ test('the EQ knobs boost or cut the lows, mids and highs in decibels', async () 
   expect(track().eq).toEqual({ low: 6, mid: 0, high: -3 })
   expect(screen.getByText('+6 dB', { selector: 'output' })).toBeInTheDocument()
   expect(screen.getByText('−3 dB', { selector: 'output' })).toBeInTheDocument()
+})
+
+// --- trimming and reversing an imported sound ---
+
+test('an imported drum sound can be trimmed and reversed from its Edit panel', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const { user, store, engine, id } = await openSettings('Drums')
+  store.edit((p) => setVoiceSample(p, id, 'kick', { id: 'k', name: 'Thud' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit the sound of Kick' }))
+  fireEvent.change(screen.getByRole('slider', { name: 'Start' }), { target: { value: '0.25' } })
+  fireEvent.change(screen.getByRole('slider', { name: 'End' }), { target: { value: '0.8' } })
+  await user.click(screen.getByRole('checkbox', { name: 'Play backwards' }))
+  expect(store.getState().project.tracks[0].samples!.kick).toEqual({
+    id: 'k',
+    name: 'Thud',
+    start: 0.25,
+    end: 0.8,
+    reverse: true,
+  })
+  engine.preview.mockClear()
+  await user.click(screen.getByRole('button', { name: 'Hear it' }))
+  expect(engine.preview).toHaveBeenCalledWith(id, expect.objectContaining({ voice: 'kick' }))
+  // The same button closes the panel again.
+  await user.click(screen.getByRole('button', { name: 'Edit the sound of Kick' }))
+  expect(screen.queryByRole('slider', { name: 'Start' })).not.toBeInTheDocument()
+})
+
+test('the sound of an instrument track has the same Edit panel', async () => {
+  const { setTrackSample } = await import('../model/project')
+  const { user, store, id } = await openSettings('Bass')
+  store.edit((p) => setTrackSample(p, id, { id: 'v', name: 'Voice' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit the sound of this instrument' }))
+  fireEvent.change(screen.getByRole('slider', { name: 'Start' }), { target: { value: '0.5' } })
+  expect(store.getState().project.tracks[1].sample).toMatchObject({ id: 'v', start: 0.5 })
 })

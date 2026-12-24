@@ -28,10 +28,69 @@ export function sampleBuffer(id: string): AudioBuffer | undefined {
 
 export function cacheSample(id: string, buffer: AudioBuffer): void {
   cache.set(id, buffer)
+  reversed.delete(id)
+}
+
+/** Backwards copies of sounds that are played reversed, made when first needed. */
+const reversed = new Map<string, AudioBuffer>()
+
+function reversedBuffer(id: string, buffer: AudioBuffer): AudioBuffer {
+  let copy = reversed.get(id)
+  if (!copy) {
+    copy = Tone.getContext().createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate)
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const from = buffer.getChannelData(c)
+      const to = copy.getChannelData(c)
+      for (let i = 0; i < from.length; i++) to[i] = from[from.length - 1 - i]
+    }
+    reversed.set(id, copy)
+  }
+  return copy
+}
+
+/**
+ * What to play for a sample with its trim and reverse applied: the buffer, where in it to
+ * start (seconds) and for how long (undefined: to the end). Undefined if it is not loaded.
+ */
+export function sampleRegion(
+  ref: SampleRef,
+): { buffer: AudioBuffer; offset: number; duration: number | undefined } | undefined {
+  const buffer = cache.get(ref.id)
+  if (!buffer) return undefined
+  const start = ref.start ?? 0
+  const end = ref.end ?? 1
+  if (!ref.reverse) {
+    return {
+      buffer,
+      offset: start * buffer.duration,
+      duration: end < 1 ? (end - start) * buffer.duration : undefined,
+    }
+  }
+  // Backwards, the kept part sits mirrored: what was the end now comes first.
+  return {
+    buffer: reversedBuffer(ref.id, buffer),
+    offset: (1 - end) * buffer.duration,
+    duration: start > 0 ? (end - start) * buffer.duration : undefined,
+  }
+}
+
+/** The loudest point in each of `count` equal slices of a sound, 0 to 1, for drawing it. */
+export function samplePeaks(id: string, count: number): number[] | undefined {
+  const buffer = cache.get(id)
+  if (!buffer) return undefined
+  const data = buffer.getChannelData(0)
+  const size = data.length / count
+  return Array.from({ length: count }, (_, slice) => {
+    let peak = 0
+    const to = Math.min(data.length, Math.floor((slice + 1) * size))
+    for (let i = Math.floor(slice * size); i < to; i++) peak = Math.max(peak, Math.abs(data[i]))
+    return peak
+  })
 }
 
 export function clearSampleCache(): void {
   cache.clear()
+  reversed.clear()
   loading.clear()
   failed.clear()
 }

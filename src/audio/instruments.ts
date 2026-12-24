@@ -6,7 +6,7 @@ import type { Trigger } from '../model/timeline'
 import { toneFilter } from '../model/types'
 import type { CurveTarget, DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
 import { DRUM_KITS } from './presets'
-import { sampleBuffer } from './samples'
+import { sampleRegion } from './samples'
 
 export interface Rig {
   /** Start one sound at an audio-clock time. stepSec is the current length of a sixteenth. */
@@ -172,12 +172,15 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
       const p = k.voices[t.voice]
       const at = after(t.voice, time)
       const ref = samples?.[t.voice]
-      const buffer = ref && sampleBuffer(ref.id)
-      if (buffer) {
+      const region = ref && sampleRegion(ref)
+      if (region) {
         // An imported sound: one short-lived player per hit, through the kit's own tone.
         // The context is named because, during an export, hits fire after Tone's "current"
         // context has gone back to the live one; the player must live where the kit does.
-        const source = new Tone.ToneBufferSource({ url: buffer, context: bus.context }).connect(bus)
+        const source = new Tone.ToneBufferSource({
+          url: region.buffer,
+          context: bus.context,
+        }).connect(bus)
         // One sound at a time per drum, like the built-in ones: a new hit ends the last.
         silence(t.voice, at)
         if (t.voice === 'closedHat') silence('openHat', at)
@@ -188,7 +191,7 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
         source.onended = () => {
           if (playing[t.voice] === source) delete playing[t.voice]
         }
-        source.start(at, 0, undefined, t.velocity)
+        source.start(at, region.offset, region.duration, t.velocity)
         return
       }
       if (t.voice === 'closedHat') silence('openHat', at)
@@ -277,21 +280,24 @@ function buildSynth(
     trigger(t, time, stepSec) {
       if (t.kind !== 'note') return
       const length = Math.max(0.03, t.lengthSteps * stepSec * 0.95)
-      const buffer = sample && sampleBuffer(sample.id)
-      if (sample && buffer) {
+      const region = sample && sampleRegion(sample)
+      if (sample && region) {
+        const rate = 2 ** ((t.pitch - sample.root) / 12)
         // The recording, sped up or slowed down to the note, through the same filter.
         const source = new Tone.ToneBufferSource({
-          url: buffer,
+          url: region.buffer,
           context: filter.context,
-          playbackRate: 2 ** ((t.pitch - sample.root) / 12),
+          playbackRate: rate,
           fadeIn: Math.max(0.003, current.attack),
           fadeOut: Math.max(0.01, current.release),
         }).connect(filter)
         sounding.add(source)
         // Forgotten, not disposed, for the same reason as the drum samples above.
         source.onended = () => sounding.delete(source)
-        source.start(time, 0, undefined, t.velocity * 0.6)
-        source.stop(time + length)
+        source.start(time, region.offset, undefined, t.velocity * 0.6)
+        // The note's length, or the end of the kept part if that comes first.
+        const kept = region.duration === undefined ? Infinity : region.duration / rate
+        source.stop(time + Math.min(length, kept))
         return
       }
       synth.triggerAttackRelease(midiToHz(t.pitch), length, time, t.velocity)

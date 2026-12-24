@@ -150,8 +150,79 @@ function isSampleRef(v: unknown): v is SampleRef {
     v.id.length <= 100 &&
     !(v.id in Object.prototype) &&
     typeof v.name === 'string' &&
-    v.name.length <= 200
+    v.name.length <= 200 &&
+    (v.start === undefined || isNum(v.start)) &&
+    (v.end === undefined || isNum(v.end)) &&
+    (v.reverse === undefined || typeof v.reverse === 'boolean')
   )
+}
+
+/** Shortest part of a sound that may be kept, as a fraction of it. */
+const MIN_KEPT = 0.01
+
+/** The trim and reverse settings of a sample, tidied; defaults are left out. */
+function trimOf(ref: { start?: number; end?: number; reverse?: boolean }): {
+  start?: number
+  end?: number
+  reverse?: true
+} {
+  const start = Number.isFinite(ref.start) ? clamp(ref.start!, 0, 1 - MIN_KEPT) : 0
+  const end = Number.isFinite(ref.end) ? clamp(ref.end!, start + MIN_KEPT, 1) : 1
+  return {
+    ...(start > 0 ? { start } : {}),
+    ...(end < 1 ? { end } : {}),
+    ...(ref.reverse === true ? { reverse: true as const } : {}),
+  }
+}
+
+export interface Trim {
+  start?: number
+  end?: number
+  reverse?: boolean
+}
+
+/**
+ * Trims or reverses an imported sound: one drum of a kit, or the sound of an instrument
+ * track. The start and end push against each other rather than cross.
+ */
+export function trimSample(
+  p: Project,
+  trackId: string,
+  slot: DrumVoice | 'instrument',
+  patch: Trim,
+): Project {
+  const track = findTrack(p, trackId)
+  if (!track) return p
+  const current =
+    slot === 'instrument'
+      ? track.kind === 'synth'
+        ? track.sample
+        : undefined
+      : track.kind === 'drums'
+        ? own(track.samples as Record<string, SampleRef> | undefined, slot)
+        : undefined
+  if (!current) return p
+  if ([patch.start, patch.end].some((v) => v !== undefined && !Number.isFinite(v))) return p
+  let start = current.start ?? 0
+  let end = current.end ?? 1
+  if (patch.end !== undefined) end = clamp(patch.end, MIN_KEPT, 1)
+  if (patch.start !== undefined) start = clamp(patch.start, 0, end - MIN_KEPT)
+  end = Math.max(end, start + MIN_KEPT)
+  const reverse = patch.reverse ?? current.reverse ?? false
+  const { start: _s, end: _e, reverse: _r, ...bare } = current
+  const next = { ...bare, ...trimOf({ start, end, reverse }) }
+  if (
+    (next.start ?? 0) === (current.start ?? 0) &&
+    (next.end ?? 1) === (current.end ?? 1) &&
+    (next.reverse ?? false) === (current.reverse ?? false)
+  ) {
+    return p
+  }
+  const changed: Track =
+    slot === 'instrument'
+      ? { ...track, sample: next as InstrumentSample }
+      : { ...track, samples: { ...track.samples, [slot]: next } }
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
 }
 
 function isTrack(v: unknown): boolean {
@@ -292,7 +363,9 @@ export function sanitizeProject(
     for (const voice of DRUM_VOICES) {
       const ref = own(t.samples as Record<string, SampleRef> | undefined, voice)
       const id = ref && sampleIds.get(ref.id)
-      if (ref && id) kept[voice] = { id, name: ref.name.trim().slice(0, 60) || 'Sample' }
+      if (ref && id) {
+        kept[voice] = { id, name: ref.name.trim().slice(0, 60) || 'Sample', ...trimOf(ref) }
+      }
     }
     return Object.keys(kept).length > 0 ? { samples: kept } : {}
   }
@@ -337,6 +410,7 @@ export function sanitizeProject(
             id: sampleIds.get(t.sample.id)!,
             name: t.sample.name.trim().slice(0, 60) || 'Sample',
             root: clamp(Math.round(t.sample.root), PITCH_MIN, PITCH_MAX),
+            ...trimOf(t.sample),
           },
         }
       : {}),
@@ -522,6 +596,8 @@ export function setTrackSample(
       id: sample.id,
       name: sample.name.trim().slice(0, 60) || 'Sample',
       root: clamp(root, PITCH_MIN, PITCH_MAX),
+      // The same sound keeps its trim when only its note changes.
+      ...(track.sample?.id === sample.id ? trimOf(track.sample) : trimOf(sample)),
     }
     if (!isSampleRef(next)) return p
     const now = track.sample

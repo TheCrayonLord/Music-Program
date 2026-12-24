@@ -375,3 +375,28 @@ test('a track rebuilt while its curve plays starts the curve afresh on the new n
   expect(fresh).toHaveLength(1)
   expect(fresh[0].gain.setValueAtTime).toHaveBeenCalledWith(0, 1.125)
 })
+
+test('trimmed and reversed imported sounds start from the kept part and stop at its end', async () => {
+  const { setTrackSample, setVoiceSample, trimSample } = await import('../model/project')
+  const samples = await import('./samples')
+  h.made.ToneBufferSource = []
+  let p = createProject()
+  const drums = p.tracks[0].id
+  const bass = p.tracks[1].id
+  p = setVoiceSample(p, drums, 'kick', { id: 'tk', name: 'Kick' })
+  p = trimSample(p, drums, 'kick', { start: 0.5 })
+  p = setTrackSample(p, bass, { id: 'tv', name: 'Voice', root: 60 })
+  p = trimSample(p, bass, 'instrument', { start: 0.25, end: 0.5 })
+  const data = new Float32Array(8)
+  const buffer = { duration: 2, length: 8, sampleRate: 4, numberOfChannels: 1, getChannelData: () => data }
+  samples.cacheSample('tk', buffer as unknown as AudioBuffer)
+  samples.cacheSample('tv', buffer as unknown as AudioBuffer)
+  const rig = buildRig(p)
+  rig.trigger({ trackId: drums, kind: 'drum', voice: 'kick', velocity: 0.5 }, 1, 0.125)
+  expect(h.made.ToneBufferSource[0].start).toHaveBeenCalledWith(1, 1, undefined, 0.5)
+  // An octave up plays twice as fast, so half a second of sound lasts a quarter.
+  rig.trigger({ trackId: bass, kind: 'note', pitch: 72, velocity: 0.5, lengthSteps: 16 }, 2, 0.125)
+  const note = h.made.ToneBufferSource[1]
+  expect(note.start).toHaveBeenCalledWith(2, 0.5, undefined, expect.any(Number))
+  expect(note.stop.mock.calls[0][0]).toBeCloseTo(2.25)
+})

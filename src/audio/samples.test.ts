@@ -6,7 +6,21 @@ const h = vi.hoisted(() => ({
   save: vi.fn(),
   load: vi.fn(),
 }))
-vi.mock('tone', () => ({ getContext: () => ({ decodeAudioData: h.decode }) }))
+vi.mock('tone', () => ({
+  getContext: () => ({
+    decodeAudioData: h.decode,
+    createBuffer: (channels: number, length: number, sampleRate: number) => {
+      const data = Array.from({ length: channels }, () => new Float32Array(length))
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate,
+        duration: length / sampleRate,
+        getChannelData: (c: number) => data[c],
+      }
+    },
+  }),
+}))
 vi.mock('../storage/samples', () => ({ saveSample: h.save, loadSample: h.load }))
 
 import {
@@ -15,7 +29,10 @@ import {
   clearSampleCache,
   ensureSamples,
   importSample,
+  cacheSample,
   sampleBuffer,
+  samplePeaks,
+  sampleRegion,
   sampleUnavailable,
 } from './samples'
 
@@ -97,4 +114,41 @@ test('a sample that could not be loaded is not fetched again on every edit, and 
   await ensureSamples(p)
   expect(h.load).toHaveBeenCalledTimes(1)
   expect(sampleUnavailable('gone')).toBe(true)
+})
+
+const ramp = () => {
+  const data = Float32Array.from([0, 1, 2, 3, 4, 5, 6, 7])
+  return {
+    numberOfChannels: 1,
+    length: 8,
+    sampleRate: 4,
+    duration: 2,
+    getChannelData: () => data,
+  } as unknown as AudioBuffer
+}
+
+test('an untrimmed sound plays whole; a trimmed one from its start for the kept length', () => {
+  cacheSample('r', ramp())
+  expect(sampleRegion({ id: 'r', name: 'R' })).toEqual({ buffer: sampleBuffer('r'), offset: 0, duration: undefined })
+  const cut = sampleRegion({ id: 'r', name: 'R', start: 0.25, end: 0.75 })!
+  expect(cut.offset).toBeCloseTo(0.5)
+  expect(cut.duration).toBeCloseTo(1)
+  expect(sampleRegion({ id: 'nope', name: 'X' })).toBeUndefined()
+})
+
+test('a reversed sound plays the same kept part backwards', () => {
+  cacheSample('r', ramp())
+  const back = sampleRegion({ id: 'r', name: 'R', reverse: true, start: 0.25 })!
+  expect(Array.from(back.buffer.getChannelData(0))).toEqual([7, 6, 5, 4, 3, 2, 1, 0])
+  // The kept part is the last three quarters, which comes first when played backwards.
+  expect(back.offset).toBeCloseTo(0)
+  expect(back.duration).toBeCloseTo(1.5)
+  // The reversed copy is made once.
+  expect(sampleRegion({ id: 'r', name: 'R', reverse: true })!.buffer).toBe(back.buffer)
+})
+
+test('samplePeaks gives the loudest point of each slice, for drawing the sound', () => {
+  cacheSample('r', ramp())
+  expect(samplePeaks('r', 4)).toEqual([1, 3, 5, 7])
+  expect(samplePeaks('nope', 4)).toBeUndefined()
 })

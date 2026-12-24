@@ -344,3 +344,47 @@ test('every step hands the pattern\'s curves to the rig, on the unswung grid', a
   expect(time).toBe(10.125)
   expect(stepSec).toBeCloseTo(0.125)
 })
+
+test('a count-in clicks one bar before anything plays, even with the metronome off', async () => {
+  const p = kicks(0)
+  const e = createEngine(() => p)
+  const steps = vi.fn()
+  e.onStep(steps)
+  await e.play('pattern', p.patterns[0].id, 0, true)
+  expect(e.startTime()).toBeNull()
+  fire(16)
+  expect(h.rig.trigger).not.toHaveBeenCalled()
+  expect(h.rig.automate).not.toHaveBeenCalled()
+  expect(steps).not.toHaveBeenCalled()
+  expect(h.state.clicks.map((c) => c.time)).toEqual([0, 4, 8, 12])
+  h.state.cb!(16)
+  expect(h.rig.trigger).toHaveBeenCalledTimes(1)
+  expect(steps).toHaveBeenCalledWith(expect.objectContaining({ step: 0 }))
+  // Where the music itself began, for lining a recording up with it.
+  expect(e.startTime()).toBe(16)
+  expect(h.state.clicks).toHaveLength(4)
+})
+
+test('without a count-in the first step plays at once', async () => {
+  const p = kicks(0)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  h.state.cb!(3)
+  expect(h.rig.trigger).toHaveBeenCalledTimes(1)
+  expect(e.startTime()).toBe(3)
+  e.stop()
+  expect(e.startTime()).toBeNull()
+})
+
+test('a tap just before the count-in ends belongs to the first step; earlier ones are ignored', async () => {
+  const p = setBpm(createProject(), 120)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id, 0, true)
+  for (let i = 0; i < 14; i++) h.state.cb!(10 + i * 0.125)
+  h.state.now = 11.7
+  expect(e.nearestStep()).toBeNull()
+  h.state.cb!(11.75)
+  h.state.cb!(11.875) // the last count-in step; step 0 comes at 12.0
+  h.state.now = 11.97
+  expect(e.nearestStep()).toEqual({ patternId: p.patterns[0].id, step: 0, upcoming: true })
+})

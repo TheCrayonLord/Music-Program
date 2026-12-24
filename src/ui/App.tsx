@@ -90,7 +90,11 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
   const play = useCallback(() => {
     const { ui } = store.getState()
     setPlaying(true)
-    engine.play(ui.mode, ui.patternId, Math.max(0, ui.slot)).catch(() => {
+    // Recording gets a bar of clicks first, so the first beat can be played in time.
+    const started = ui.recording
+      ? engine.play(ui.mode, ui.patternId, Math.max(0, ui.slot), true)
+      : engine.play(ui.mode, ui.patternId, Math.max(0, ui.slot))
+    started.catch(() => {
       engine.stop()
       setPlaying(false)
     })

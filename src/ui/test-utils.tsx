@@ -12,7 +12,7 @@ export function fakeEngine() {
   const listeners = new Set<(pos: StepPosition | null) => void>()
   let playing = false
   const engine = {
-    play: vi.fn(async (_mode: PlayMode, _patternId: string, _startIndex?: number) => {
+    play: vi.fn(async (_mode: PlayMode, _patternId: string, _startIndex?: number, _countIn?: boolean) => {
       playing = true
     }),
     stop: vi.fn(() => {
@@ -22,6 +22,7 @@ export function fakeEngine() {
     setPattern: vi.fn(),
     preview: vi.fn(),
     setMetronome: vi.fn(),
+    startTime: vi.fn((): number | null => null),
     nearestStep: vi.fn(
       (): { patternId: string; step: number; upcoming: boolean } | null => null,
     ),

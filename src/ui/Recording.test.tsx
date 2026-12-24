@@ -110,3 +110,13 @@ test('a key or drum name reached with the keyboard still plays its sound', async
   await user.keyboard('{Enter}')
   expect(engine.preview).toHaveBeenCalledTimes(1)
 })
+
+test('Play with Record armed asks for a count-in; without it there is none', async () => {
+  const { user, engine } = renderApp()
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  expect(engine.play.mock.calls[0][3]).toBeFalsy()
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  await user.click(screen.getByRole('button', { name: 'Record' }))
+  await user.click(screen.getByRole('button', { name: 'Play' }))
+  expect(engine.play.mock.calls[1][3]).toBe(true)
+})

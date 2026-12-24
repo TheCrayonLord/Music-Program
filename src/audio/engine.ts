@@ -18,9 +18,15 @@ export interface StepPosition {
 export interface Engine {
   /**
    * Starts playback. Must be called from a tap/click handler the first time.
-   * In song mode `startIndex` is the block of the song to start from.
+   * In song mode `startIndex` is the block of the song to start from. With `countIn`, one
+   * bar of clicks is heard first.
    */
-  play(mode: PlayMode, patternId: string, startIndex?: number): Promise<void>
+  play(mode: PlayMode, patternId: string, startIndex?: number, countIn?: boolean): Promise<void>
+  /**
+   * The audio-clock time at which the music of the current Play began (after any count-in),
+   * or null when stopped or still counting in.
+   */
+  startTime(): number | null
   stop(): void
   isPlaying(): boolean
   /** Which pattern loops in pattern mode; takes effect on the next step. */
@@ -70,6 +76,9 @@ export function fireStep(p: Project, rig: Rig, pos: StepPosition, time: number):
   return at
 }
 
+/** One bar of sixteenths. */
+const COUNT_IN_STEPS = 16
+
 export function createEngine(getProject: () => Project): Engine {
   let rig: Rig | null = null
   let playing = false
@@ -83,6 +92,10 @@ export function createEngine(getProject: () => Project): Engine {
   let synced: Project | null = null
   let metronome = false
   let click: Tone.Synth | null = null
+  /** Steps of count-in still to click through before the music starts. */
+  let countdown = 0
+  let lastTickTime = NaN
+  let startedAt: number | null = null
   /** The last few steps handed to the audio clock, newest last, with the time each sounds. */
   let recent: { pos: StepPosition; time: number }[] = []
   const listeners = new Set<(pos: StepPosition | null) => void>()
@@ -99,6 +112,21 @@ export function createEngine(getProject: () => Project): Engine {
     return rig
   }
 
+  const tock = (p: Project, accent: boolean, time: number) => {
+    click ??= new Tone.Synth({
+      oscillator: { type: 'square' },
+      envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.01 },
+      volume: -14,
+    }).toDestination()
+    // Follows the master volume, so it is never far louder than the song.
+    click.triggerAttackRelease(
+      accent ? 'C6' : 'C5',
+      0.03,
+      time,
+      Math.max(0.05, (p.masterVolume ?? 1) ** 2),
+    )
+  }
+
   const onTick = (mine: number) => (time: number) => {
     if (!playing || mine !== session || !rig) return
     const p = getProject()
@@ -110,22 +138,16 @@ export function createEngine(getProject: () => Project): Engine {
       Tone.getTransport().bpm.value = p.bpm
       lastBpm = p.bpm
     }
+    lastTickTime = time
+    if (countdown > 0) {
+      if (countdown % 4 === 0) tock(p, countdown === COUNT_IN_STEPS, time)
+      countdown--
+      return
+    }
+    startedAt ??= time
     const pos = positionAt(p, mode, patternId, tick)
     const at = fireStep(p, rig, pos, time)
-    if (metronome && pos.step % 4 === 0) {
-      click ??= new Tone.Synth({
-        oscillator: { type: 'square' },
-        envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.01 },
-        volume: -14,
-      }).toDestination()
-      // Follows the master volume, so it is never far louder than the song.
-      click.triggerAttackRelease(
-        pos.step % 16 === 0 ? 'C6' : 'C5',
-        0.03,
-        time,
-        Math.max(0.05, (p.masterVolume ?? 1) ** 2),
-      )
-    }
+    if (metronome && pos.step % 4 === 0) tock(p, pos.step % 16 === 0, time)
     recent = [...recent.slice(-3), { pos, time }]
     tick++
     Tone.getDraw().schedule(() => {
@@ -137,6 +159,9 @@ export function createEngine(getProject: () => Project): Engine {
     const wasPlaying = playing
     playing = false
     recent = []
+    countdown = 0
+    startedAt = null
+    lastTickTime = NaN
     session++
     if (repeatId !== null) {
       const transport = Tone.getTransport()
@@ -149,7 +174,7 @@ export function createEngine(getProject: () => Project): Engine {
   }
 
   return {
-    async play(nextMode, nextPatternId, startIndex = 0) {
+    async play(nextMode, nextPatternId, startIndex = 0, countIn = false) {
       if (playing || disposed) return
       playing = true
       const mine = ++session
@@ -170,6 +195,7 @@ export function createEngine(getProject: () => Project): Engine {
       ensureRig()
       const transport = Tone.getTransport()
       tick = nextMode === 'song' ? songStartStep(getProject(), startIndex) : 0
+      countdown = countIn ? COUNT_IN_STEPS : 0
       lastBpm = getProject().bpm
       transport.bpm.value = lastBpm
       repeatId = transport.scheduleRepeat(onTick(mine), '16n', 0)
@@ -177,6 +203,7 @@ export function createEngine(getProject: () => Project): Engine {
     },
     stop,
     isPlaying: () => playing,
+    startTime: () => startedAt,
     setPattern(id) {
       patternId = id
     },
@@ -184,11 +211,18 @@ export function createEngine(getProject: () => Project): Engine {
       metronome = on
     },
     nearestStep() {
-      const last = recent[recent.length - 1]
-      if (!playing || !last) return null
+      if (!playing) return null
       const p = getProject()
       const now = Tone.immediate()
       const stepSec = stepSeconds(p.bpm)
+      const last = recent[recent.length - 1]
+      if (!last) {
+        // Counting in: a tap within half a step of the first beat is meant for it.
+        const first = lastTickTime + stepSec
+        if (countdown !== 0 || !(Math.abs(first - now) <= stepSec / 2)) return null
+        const pos = positionAt(p, mode, patternId, tick)
+        return { patternId: pos.patternId, step: pos.step, upcoming: true }
+      }
       // When a step is heard: off-beats are late by the swing.
       const heard = (s: { pos: StepPosition; time: number }) =>
         s.time + (s.pos.step % 2 === 1 ? p.swing * stepSec : 0)

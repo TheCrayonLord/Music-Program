@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { addPattern, createProject } from '../model/project'
-import { renderApp } from './test-utils'
+import { renderApp, answerDialog, typeInDialog } from './test-utils'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -73,17 +73,17 @@ test('✕ removes the block from the song but keeps the pattern; absent with one
 })
 
 test('pattern options: rename, and delete everywhere after confirming', async () => {
-  vi.spyOn(window, 'prompt').mockReturnValue('Verse')
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   const { user, store } = renderApp(addPattern(createProject()))
   await user.click(blocks()[0])
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
   await user.click(screen.getByRole('menuitem', { name: 'Rename pattern' }))
+  await typeInDialog(user, 'Verse')
   expect(store.getState().project.patterns[0].name).toBe('Verse')
   expect(names()[0]).toBe('Verse')
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
   await user.click(screen.getByRole('menuitem', { name: 'Delete pattern' }))
-  expect(confirm).toHaveBeenCalled()
+  expect(store.getState().project.patterns).toHaveLength(2) // asks first
+  await answerDialog(user, 'Delete')
   expect(store.getState().project.patterns.map((p) => p.name)).toEqual(['Pattern 2'])
   expect(names()).toEqual(['Pattern 2'])
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
@@ -143,7 +143,6 @@ test('menus close on Escape, on a tap elsewhere, and when another block is chose
 })
 
 test('after deleting a pattern, a block that is in the song is selected', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   let p = addPattern(addPattern(createProject()))
   const [first, second, third] = p.patterns.map((x) => x.id)
   p = setArrangement(p, [second, third]) // the first pattern exists but is not in the song
@@ -151,20 +150,21 @@ test('after deleting a pattern, a block that is in the song is selected', async 
   await user.click(blocks()[1])
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
   await user.click(screen.getByRole('menuitem', { name: 'Delete pattern' }))
+  await answerDialog(user, 'Delete')
   expect(store.getState().project.patterns.map((x) => x.id)).toEqual([first, second])
   expect(store.getState().ui.patternId).toBe(second)
   expect(blocks()[0]).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('declining the confirm or cancelling the prompt changes nothing', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(false)
-  vi.spyOn(window, 'prompt').mockReturnValue(null)
   const { user, store } = renderApp(addPattern(createProject()))
   const before = store.getState().project
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
   await user.click(screen.getByRole('menuitem', { name: 'Delete pattern' }))
+  await answerDialog(user, 'Cancel')
   await user.click(screen.getByRole('button', { name: 'Pattern options' }))
   await user.click(screen.getByRole('menuitem', { name: 'Rename pattern' }))
+  await answerDialog(user, 'Cancel')
   expect(store.getState().project).toBe(before)
 })
 

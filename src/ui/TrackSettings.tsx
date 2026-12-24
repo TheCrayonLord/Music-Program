@@ -25,6 +25,7 @@ import {
 import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { ensureSamples, importSample, sampleUnavailable } from '../audio/samples'
+import { askConfirm } from './dialogs'
 import { Knob } from './Knob'
 import { PRESET_LABELS, VOICE_LABELS } from './labels'
 import { usePlayback } from './playback'
@@ -152,8 +153,12 @@ export function TrackSettings() {
     }
   }
 
-  const remove = () => {
-    if (!window.confirm(`Delete "${track.name}" and everything it plays in every pattern?`)) return
+  const remove = async () => {
+    const sure = await askConfirm({
+      message: `Delete "${track.name}" and everything it plays in every pattern?`,
+      action: 'Delete',
+    })
+    if (!sure) return
     store.edit((p) => removeTrack(p, track.id))
     store.setUi({ screen: 'main' })
   }

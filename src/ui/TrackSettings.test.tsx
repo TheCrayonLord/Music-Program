@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SYNTH_PRESETS } from '../audio/presets'
-import { renderApp } from './test-utils'
+import { answerDialog, renderApp } from './test-utils'
 
 const h = vi.hoisted(() => ({
   importSample: vi.fn(),
@@ -76,21 +76,20 @@ test('renaming commits on Enter and ignores an empty name', async () => {
 })
 
 test('delete asks first, removes the track and closes the panel', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const { user, store, id } = await openSettings('Bass')
   await user.click(screen.getByRole('button', { name: 'Delete track' }))
-  expect(confirm).toHaveBeenCalled()
+  await answerDialog(user, 'Cancel')
   expect(store.getState().project.tracks).toHaveLength(2)
-  confirm.mockReturnValue(true)
   await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  await answerDialog(user, 'Delete')
   expect(store.getState().project.tracks.map((t) => t.id)).not.toContain(id)
   expect(store.getState().ui.screen).toBe('main')
 })
 
 test('delete is absent with one track, and Done closes the panel', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const { user, store } = await openSettings('Bass')
   await user.click(screen.getByRole('button', { name: 'Delete track' }))
+  await answerDialog(user, 'Delete')
   await user.click(screen.getByRole('button', { name: 'Drums settings' }))
   expect(screen.queryByRole('button', { name: 'Delete track' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Done' }))

@@ -7,6 +7,7 @@ import {
 import { loadSample, saveSample } from '../storage/samples'
 import type { StoredSample } from '../storage/samples'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { askConfirm, askText } from './dialogs'
 import { canShareFile, downloadFile, renderWavFile, shareFile } from '../audio/exportFile'
 import { createProject, newId, projectSampleIds, renameProject } from '../model/project'
 import type { Project } from '../model/types'
@@ -86,9 +87,11 @@ export function Projects() {
   const leaveCurrent = async (): Promise<boolean> => {
     stop()
     if (await store.flush()) return true
-    return window.confirm(
-      "This project couldn't be saved on this device. Leave it anyway and lose the unsaved changes?",
-    )
+    return askConfirm({
+      message:
+        "This project couldn't be saved on this device. Leave it anyway and lose the unsaved changes?",
+      action: 'Leave',
+    })
   }
 
   const open = async (id: string) => {
@@ -113,7 +116,7 @@ export function Projects() {
   }
 
   const rename = async (row: ProjectSummary) => {
-    const name = window.prompt('Project name', row.name)
+    const name = await askText({ title: 'Project name', value: row.name })
     if (name === null) return
     if (row.id === current.id) {
       store.edit((p) => renameProject(p, name))
@@ -146,7 +149,11 @@ export function Projects() {
   }
 
   const remove = async (row: ProjectSummary) => {
-    if (!window.confirm(`Delete "${row.name}"? This cannot be undone.`)) return
+    const sure = await askConfirm({
+      message: `Delete "${row.name}"? This cannot be undone.`,
+      action: 'Delete',
+    })
+    if (!sure) return
     if (row.id === current.id) {
       stop()
       // Switch away first so a pending autosave cannot write the deleted project back.
@@ -198,12 +205,18 @@ export function Projects() {
       return
     }
     const file = projectToFile(project, samples)
+    const lost = projectSampleIds(project).length - samples.length
+    const note =
+      lost === 0
+        ? ''
+        : ` ${lost} imported sound${lost === 1 ? ' is' : 's are'} not on this device and could not be included.`
     if (canShareFile(file)) {
-      const outcome = await shareFile(file)
-      if (outcome !== 'cancelled') setStatus('Backup saved.')
+      // Sharing needs a fresh tap: gathering the sounds may have used this one up.
+      setReady(file)
+      setStatus(`Your backup is ready.${note}`)
     } else {
       downloadFile(file)
-      setStatus('Backup saved to your downloads.')
+      setStatus(`Backup saved to your downloads.${note}`)
     }
   }
 

@@ -7,6 +7,7 @@ import { createStore } from './state/store'
 import { initialProject, tidySamples } from './startup'
 import { saveProject, setLastProjectId } from './storage/db'
 import { App } from './ui/App'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import './ui/styles.css'
 
 /** Storage that never answers must not leave a blank page. */
@@ -57,7 +58,9 @@ async function boot() {
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App store={store} engine={engine} />
+      <ErrorBoundary reload={() => window.location.reload()}>
+        <App store={store} engine={engine} />
+      </ErrorBoundary>
     </StrictMode>,
   )
 }

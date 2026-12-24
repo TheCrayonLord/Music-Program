@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createProject, setBpm } from '../model/project'
 import type { Project } from '../model/types'
 import { deleteProject, listProjects, loadProject, saveProject } from '../storage/db'
-import { renderApp } from './test-utils'
+import { answerDialog, renderApp, typeInDialog } from './test-utils'
 
 const h = vi.hoisted(() => ({ renderSong: vi.fn() }))
 vi.mock('../audio/render', () => ({ renderSong: h.renderSong, RENDER_SAMPLE_RATE: 44100 }))
@@ -74,34 +74,34 @@ test('opening another project saves the current one first', async () => {
 })
 
 test('Delete removes the row after confirming', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const other = { ...createProject('Other'), updatedAt: 5 }
   const { user, rows } = await openProjects(createProject('Current'), [other])
   await user.click(await screen.findByRole('button', { name: 'Delete Other' }))
-  expect(confirm).toHaveBeenCalled()
+  await answerDialog(user, 'Cancel')
   expect(await loadProject(other.id)).not.toBeNull()
-  confirm.mockReturnValue(true)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Other' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Delete Other' }))
+  await answerDialog(user, 'Delete')
   await waitFor(() => expect(rows()).toEqual(['Current']))
   expect(await loadProject(other.id)).toBeNull()
 })
 
 test('deleting the open project opens the newest remaining one', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const other = { ...createProject('Other'), updatedAt: 5 }
   const { user, store } = await openProjects(createProject('Current'), [other])
   const currentId = store.getState().project.id
   await user.click(await screen.findByRole('button', { name: 'Delete Current' }))
+  await answerDialog(user, 'Delete')
   await waitFor(() => expect(store.getState().project.id).toBe(other.id))
   expect(await loadProject(currentId)).toBeNull()
 })
 
 test('deleting the only project starts a fresh one, and it is not saved back', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const { user, store } = await openProjects()
   const currentId = store.getState().project.id
   act(() => store.edit((p) => setBpm(p, 77)))
   await user.click(await screen.findByRole('button', { name: 'Delete Current' }))
+  await answerDialog(user, 'Delete')
   await waitFor(() => expect(store.getState().project.id).not.toBe(currentId))
   await act(() => store.flush())
   expect(await loadProject(currentId)).toBeNull()
@@ -118,13 +118,14 @@ test('Duplicate saves a copy under a new id', async () => {
 })
 
 test('Rename changes the open project through the store, and others in storage', async () => {
-  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('Renamed')
   const other = { ...createProject('Other'), updatedAt: 5 }
   const { user, store, rows } = await openProjects(createProject('Current'), [other])
   await user.click(await screen.findByRole('button', { name: 'Rename Current' }))
+  await typeInDialog(user, 'Renamed')
   await waitFor(() => expect(store.getState().project.name).toBe('Renamed'))
-  prompt.mockReturnValue('Other 2')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Other' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: 'Rename Other' }))
+  await typeInDialog(user, 'Other 2')
   await waitFor(() => expect(rows()).toContain('Other 2'))
   expect((await loadProject(other.id))?.name).toBe('Other 2')
   expect((await loadProject(other.id))?.updatedAt).toBe(5)
@@ -246,7 +247,6 @@ test('the copy of a project with a very long name still has a capped name', asyn
 })
 
 test('a rename that cannot be saved says so', async () => {
-  vi.spyOn(window, 'prompt').mockReturnValue('Renamed')
   const other = { ...createProject('Other'), updatedAt: 5 }
   const { user } = await openProjects(createProject('Current'), [other])
   const real = IDBObjectStore.prototype.put
@@ -255,6 +255,7 @@ test('a rename that cannot be saved says so', async () => {
     return real.apply(this, a as [unknown])
   })
   await user.click(await screen.findByRole('button', { name: 'Rename Other' }))
+  await typeInDialog(user, 'Renamed')
   expect(await screen.findByText(/couldn't rename/i)).toBeInTheDocument()
 })
 
@@ -334,4 +335,25 @@ test('a project with more sound files than a backup can hold says so instead of 
   await user.click(screen.getByRole('button', { name: 'Back up to file' }))
   expect(await screen.findByText(/too many imported sounds/i)).toBeInTheDocument()
   expect(URL.createObjectURL).not.toHaveBeenCalled()
+})
+
+test('a backup says when an imported sound could not be included', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const base = createProject('Sampled')
+  const project = setVoiceSample(base, base.tracks[0].id, 'kick', { id: 'nowhere', name: 'Lost' })
+  URL.createObjectURL = vi.fn(() => 'blob:fake')
+  const { user } = await openProjects(project)
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  expect(await screen.findByText(/1 imported sound is not on this device/i)).toBeInTheDocument()
+})
+
+test('on a phone a backup waits for a fresh tap before the share sheet, like an export', async () => {
+  const share = vi.fn(async (_data: ShareData) => {})
+  onAPhone(share)
+  const { user } = await openProjects(createProject('Mine'))
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  expect(share).not.toHaveBeenCalled()
+  await user.click(await screen.findByRole('button', { name: 'Share or save Mine.beatmaker.json' }))
+  expect(share).toHaveBeenCalled()
+  expect((share.mock.calls[0][0].files as File[])[0].name).toBe('Mine.beatmaker.json')
 })

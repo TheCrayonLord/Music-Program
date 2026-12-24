@@ -1,5 +1,6 @@
-import { render } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { UserEvent } from '@testing-library/user-event'
 import { vi } from 'vitest'
 import type { Engine, PlayMode, StepPosition } from '../audio/engine'
 import { createProject } from '../model/project'
@@ -43,4 +44,18 @@ export function renderApp(
   const user = userEvent.setup()
   const view = render(<App store={store} engine={engine} />)
   return { store, engine, emitStep, user, ...view }
+}
+
+/** Presses a button in the dialog that is asking something. */
+export async function answerDialog(user: UserEvent, button: string) {
+  const dialog = await screen.findByRole('dialog')
+  await user.click(within(dialog).getByRole('button', { name: button }))
+}
+
+/** Replaces the text in the dialog's field and confirms with Enter. */
+export async function typeInDialog(user: UserEvent, text: string) {
+  const dialog = await screen.findByRole('dialog')
+  const field = within(dialog).getByRole('textbox')
+  await user.clear(field)
+  await user.type(field, `${text}{Enter}`)
 }

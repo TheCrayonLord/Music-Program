@@ -5,6 +5,7 @@ import { StoreContext, useStore } from '../state/store'
 import { CONFLICT_MESSAGE } from '../storage/db'
 import type { Store } from '../state/store'
 import { Arrangement } from './Arrangement'
+import { DialogHost } from './dialogs'
 import { DrumEditor } from './DrumEditor'
 import { PianoRoll } from './PianoRoll'
 import { PlaybackContext } from './playback'
@@ -69,6 +70,7 @@ function Shell({ store }: { store: Store }) {
       </main>
       <Arrangement />
       {screen === 'projects' && <Projects />}
+      <DialogHost />
     </div>
   )
 }

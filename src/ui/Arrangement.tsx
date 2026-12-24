@@ -7,6 +7,7 @@ import {
   setArrangement,
 } from '../model/project'
 import { useStore, useStoreApi } from '../state/store'
+import { askConfirm, askText } from './dialogs'
 import { TRACK_COLORS } from './labels'
 import { useStepPosition } from './playback'
 
@@ -93,17 +94,19 @@ export function Arrangement() {
     setMenu(null)
   }
 
-  const rename = () => {
+  const rename = async () => {
     setMenu(null)
-    const name = window.prompt('Pattern name', current.name)
+    const name = await askText({ title: 'Pattern name', value: current.name })
     if (name !== null) store.edit((p) => renamePattern(p, current.id, name))
   }
 
-  const deleteEverywhere = () => {
+  const deleteEverywhere = async () => {
     setMenu(null)
-    if (!window.confirm(`Delete "${current.name}" from the whole song? This removes its notes.`)) {
-      return
-    }
+    const sure = await askConfirm({
+      message: `Delete "${current.name}" from the whole song? This removes its notes.`,
+      action: 'Delete',
+    })
+    if (!sure) return
     store.edit((p) => removePattern(p, current.id))
     // Land on a block that is in the song, not on a pattern the song no longer shows.
     const next = store.getState().project.arrangement

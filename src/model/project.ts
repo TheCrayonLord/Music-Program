@@ -46,6 +46,12 @@ export const SYNTH_DEFAULTS: Record<SynthPreset, SynthParams> = {
   lead: { wave: 'square', cutoff: 3500, attack: 0.01, release: 0.25 },
   pad: { wave: 'sawtooth', cutoff: 1800, attack: 0.4, release: 1.5 },
   pluck: { wave: 'triangle', cutoff: 5000, attack: 0.002, release: 0.35 },
+  sub: { wave: 'sine', cutoff: 500, attack: 0.005, release: 0.2, sustain: 0.9 },
+  bigLead: { wave: 'sawtooth', cutoff: 6000, attack: 0.01, release: 0.4, sustain: 0.7, thick: true },
+  strings: { wave: 'sawtooth', cutoff: 2600, attack: 0.25, release: 1.2, sustain: 0.8, thick: true },
+  keys: { wave: 'triangle', cutoff: 4000, attack: 0.003, release: 0.6, decay: 0.5, sustain: 0.25 },
+  organ: { wave: 'square', cutoff: 2200, attack: 0.01, release: 0.08, sustain: 1 },
+  bell: { wave: 'sine', cutoff: 9000, attack: 0.001, release: 1.8, decay: 1.2, sustain: 0 },
 }
 
 const TRACK_NAMES: Record<DrumKit | SynthPreset, string> = {
@@ -56,6 +62,15 @@ const TRACK_NAMES: Record<DrumKit | SynthPreset, string> = {
   lead: 'Lead',
   pad: 'Pad',
   pluck: 'Pluck',
+  house: 'House Drums',
+  trap: 'Trap Drums',
+  rock: 'Rock Drums',
+  sub: 'Sub Bass',
+  bigLead: 'Big Lead',
+  strings: 'Strings',
+  keys: 'Keys',
+  organ: 'Organ',
+  bell: 'Bell',
 }
 
 export function createTrack(kind: 'drums' | 'synth', preset: DrumKit | SynthPreset): Track {
@@ -106,7 +121,10 @@ function isSynthParams(v: unknown): boolean {
     ['sine', 'triangle', 'sawtooth', 'square'].includes(v.wave as string) &&
     isNum(v.cutoff) &&
     isNum(v.attack) &&
-    isNum(v.release)
+    isNum(v.release) &&
+    (v.decay === undefined || isNum(v.decay)) &&
+    (v.sustain === undefined || isNum(v.sustain)) &&
+    (v.thick === undefined || typeof v.thick === 'boolean')
   )
 }
 
@@ -406,6 +424,10 @@ function cleanParams(next: SynthParams, current: SynthParams): SynthParams {
     cutoff: num(next.cutoff, current.cutoff, CUTOFF_MIN, CUTOFF_MAX),
     attack: num(next.attack, current.attack, ATTACK_MIN, ATTACK_MAX),
     release: num(next.release, current.release, RELEASE_MIN, RELEASE_MAX),
+    // The shaping a sound comes with has no knob; it is carried along as it is.
+    ...(next.decay === undefined ? {} : { decay: num(next.decay, 0.2, 0.01, 4) }),
+    ...(next.sustain === undefined ? {} : { sustain: num(next.sustain, 0.6, 0, 1) }),
+    ...(next.thick === true ? { thick: true } : {}),
   }
 }
 

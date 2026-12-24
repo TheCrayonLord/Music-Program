@@ -73,6 +73,51 @@ export const DRUM_KITS: Record<DrumKit, DrumKitParams> = {
       rim: v(700, 0.05, 0.5),
     },
   },
+  // Punchy and bright, for four-on-the-floor.
+  house: {
+    lowpass: 17000,
+    drive: 0.12,
+    voices: {
+      kick: v(55, 0.28, 1, 0, 6),
+      snare: v(200, 0.2, 0.7, 2800),
+      closedHat: v(0, 0.03, 0.32, 10500),
+      openHat: v(0, 0.22, 0.3, 9500),
+      clap: v(0, 0.24, 0.6, 1500),
+      tomLow: v(110, 0.25, 0.75, 0, 2.5),
+      tomHigh: v(170, 0.2, 0.7, 0, 2.5),
+      rim: v(1100, 0.03, 0.5),
+    },
+  },
+  // A long, deep kick with short, sharp hats.
+  trap: {
+    lowpass: 18000,
+    drive: 0.18,
+    voices: {
+      kick: v(38, 1.4, 1, 0, 3),
+      snare: v(230, 0.16, 0.7, 3200),
+      closedHat: v(0, 0.022, 0.3, 11000),
+      openHat: v(0, 0.35, 0.26, 10000),
+      clap: v(0, 0.22, 0.6, 1700),
+      tomLow: v(70, 0.6, 0.8, 0, 1.2),
+      tomHigh: v(105, 0.45, 0.75, 0, 1.2),
+      rim: v(2000, 0.025, 0.45),
+    },
+  },
+  // Rounder and roomier, closer to an acoustic kit.
+  rock: {
+    lowpass: 12000,
+    drive: 0.04,
+    voices: {
+      kick: v(62, 0.3, 1, 0, 2.5),
+      snare: v(180, 0.26, 0.75, 1200),
+      closedHat: v(0, 0.06, 0.45, 6500),
+      openHat: v(0, 0.5, 0.42, 6000),
+      clap: v(0, 0.18, 0.7, 1200),
+      tomLow: v(88, 0.45, 0.85, 0, 1),
+      tomHigh: v(135, 0.38, 0.8, 0, 1),
+      rim: v(600, 0.05, 0.55),
+    },
+  },
 }
 
 export const SYNTH_PRESETS: Record<SynthPreset, SynthParams> = SYNTH_DEFAULTS

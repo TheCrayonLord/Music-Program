@@ -10,10 +10,21 @@ export const DRUM_VOICES = [
 ] as const
 export type DrumVoice = (typeof DRUM_VOICES)[number]
 
-export const DRUM_KITS_LIST = ['clean', '808', 'lofi'] as const
+export const DRUM_KITS_LIST = ['clean', '808', 'lofi', 'house', 'trap', 'rock'] as const
 export type DrumKit = (typeof DRUM_KITS_LIST)[number]
 
-export const SYNTH_PRESET_LIST = ['bass', 'lead', 'pad', 'pluck'] as const
+export const SYNTH_PRESET_LIST = [
+  'bass',
+  'sub',
+  'lead',
+  'bigLead',
+  'pad',
+  'strings',
+  'pluck',
+  'keys',
+  'organ',
+  'bell',
+] as const
 export type SynthPreset = (typeof SYNTH_PRESET_LIST)[number]
 
 export const PATTERN_LENGTHS = [16, 32, 64] as const
@@ -55,6 +66,12 @@ export interface SynthParams {
   attack: number
   /** Seconds. */
   release: number
+  /** Seconds the note takes to fall to its held level. Set by the sound; 0.2 when absent. */
+  decay?: number
+  /** Level a held note settles at, 0 to 1. Set by the sound; 0.6 when absent. */
+  sustain?: number
+  /** Several slightly detuned copies of the wave, for a wider sound. Set by the sound. */
+  thick?: boolean
 }
 
 export interface Track {

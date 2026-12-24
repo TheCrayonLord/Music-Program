@@ -8,6 +8,15 @@ export const PRESET_LABELS: Record<DrumKit | SynthPreset, string> = {
   lead: 'Lead',
   pad: 'Pad',
   pluck: 'Pluck',
+  house: 'House kit',
+  trap: 'Trap kit',
+  rock: 'Rock kit',
+  sub: 'Sub bass',
+  bigLead: 'Big lead',
+  strings: 'Strings',
+  keys: 'Keys',
+  organ: 'Organ',
+  bell: 'Bell',
 }
 
 export const VOICE_LABELS: Record<DrumVoice, string> = {

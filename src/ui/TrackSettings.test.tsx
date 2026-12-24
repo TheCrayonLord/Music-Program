@@ -101,12 +101,12 @@ test('arrow keys move through the sound choices', async () => {
   const { user, track } = await openSettings('Bass')
   screen.getByRole('radio', { name: 'Bass' }).focus()
   await user.keyboard('{ArrowRight}')
-  expect(track().preset).toBe('lead')
-  expect(screen.getByRole('radio', { name: 'Lead' })).toHaveFocus()
+  expect(track().preset).toBe('sub')
+  expect(screen.getByRole('radio', { name: 'Sub bass' })).toHaveFocus()
   await user.keyboard('{ArrowLeft}{ArrowLeft}')
-  expect(track().preset).toBe('pluck')
+  expect(track().preset).toBe('bell')
   // Only the chosen one is a tab stop.
-  expect(screen.getByRole('radio', { name: 'Pluck' })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: 'Bell' })).toHaveAttribute('tabindex', '0')
   expect(screen.getByRole('radio', { name: 'Bass' })).toHaveAttribute('tabindex', '-1')
 })
 

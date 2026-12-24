@@ -174,6 +174,18 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
   }
 }
 
+const oscillatorOf = (p: SynthParams) =>
+  p.thick
+    ? ({ type: `fat${p.wave}`, count: 3, spread: 24 } as const)
+    : ({ type: p.wave } as const)
+
+const envelopeOf = (p: SynthParams) => ({
+  attack: p.attack,
+  decay: p.decay ?? 0.2,
+  sustain: p.sustain ?? 0.6,
+  release: p.release,
+})
+
 function buildSynth(
   params: SynthParams,
   out: Tone.Gain,
@@ -182,9 +194,10 @@ function buildSynth(
   let current = params
   const make = () => {
     const poly = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: current.wave },
-      envelope: { attack: current.attack, decay: 0.2, sustain: 0.6, release: current.release },
-      volume: -8,
+      oscillator: oscillatorOf(current),
+      envelope: envelopeOf(current),
+      // Stacked waves are louder; keep sounds at a similar level.
+      volume: current.thick ? -8.5 : -8,
     }).connect(filter)
     poly.maxPolyphony = 12
     return poly
@@ -197,20 +210,13 @@ function buildSynth(
       synth.triggerAttackRelease(midiToHz(t.pitch), length, time, t.velocity)
     },
     setParams(next) {
-      if (
-        next.wave === current.wave &&
-        next.cutoff === current.cutoff &&
-        next.attack === current.attack &&
-        next.release === current.release
-      ) {
-        return
-      }
+      const keys = ['wave', 'cutoff', 'attack', 'release', 'decay', 'sustain', 'thick'] as const
+      if (keys.every((key) => next[key] === current[key])) return
       if (next.cutoff !== current.cutoff) filter.frequency.rampTo(next.cutoff, 0.03)
+      const thickChanged = (next.thick === true) !== (current.thick === true)
       current = next
-      synth.set({
-        oscillator: { type: next.wave },
-        envelope: { attack: next.attack, release: next.release },
-      })
+      synth.set({ oscillator: oscillatorOf(next), envelope: envelopeOf(next) })
+      if (thickChanged) synth.volume.value = next.thick ? -8.5 : -8
     },
     releaseAll() {
       // PolySynth schedules each note's release (and any not-yet-due attack) on a timer that

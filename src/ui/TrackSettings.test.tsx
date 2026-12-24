@@ -3,10 +3,15 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { SYNTH_PRESETS } from '../audio/presets'
 import { renderApp } from './test-utils'
 
-const h = vi.hoisted(() => ({ importSample: vi.fn(), ensureSamples: vi.fn(async () => {}) }))
+const h = vi.hoisted(() => ({
+  importSample: vi.fn(),
+  ensureSamples: vi.fn(async () => {}),
+  sampleUnavailable: vi.fn((_id: string) => false),
+}))
 vi.mock('../audio/samples', () => ({
   importSample: h.importSample,
   ensureSamples: h.ensureSamples,
+  sampleUnavailable: h.sampleUnavailable,
 }))
 
 afterEach(() => vi.restoreAllMocks())
@@ -205,4 +210,16 @@ test('a file that cannot be used shows the reason and changes nothing', async ()
 test('synth tracks have no sound files to choose', async () => {
   await openSettings('Bass')
   expect(screen.queryByLabelText(/Choose a sound file/)).not.toBeInTheDocument()
+})
+
+test('a sound whose audio is not on this device is marked, so the built-in drum is no surprise', async () => {
+  h.importSample.mockResolvedValue({ id: 'lost', name: 'Lost kick' })
+  h.sampleUnavailable.mockImplementation((id) => id === 'lost')
+  const { user } = await openSettings('Drums')
+  await user.upload(
+    screen.getByLabelText('Choose a sound file for Kick'),
+    new File(['x'], 'Lost kick.wav', { type: 'audio/wav' }),
+  )
+  expect(await screen.findByText(/not on this device/i)).toBeInTheDocument()
+  h.sampleUnavailable.mockImplementation(() => false)
 })

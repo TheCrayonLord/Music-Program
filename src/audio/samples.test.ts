@@ -16,6 +16,7 @@ import {
   ensureSamples,
   importSample,
   sampleBuffer,
+  sampleUnavailable,
 } from './samples'
 
 const audio = (duration = 0.5) => ({ duration }) as AudioBuffer
@@ -85,4 +86,15 @@ test('a stored sample that no longer decodes does not break loading the others',
   })
   await ensureSamples(p)
   expect([sampleBuffer('bad'), sampleBuffer('ok')].filter(Boolean)).toHaveLength(1)
+})
+
+test('a sample that could not be loaded is not fetched again on every edit, and is reported missing', async () => {
+  const base = createProject()
+  const p = setVoiceSample(base, base.tracks[0].id, 'kick', { id: 'gone', name: 'Gone' })
+  expect(sampleUnavailable('gone')).toBe(false)
+  await ensureSamples(p)
+  await ensureSamples(p)
+  await ensureSamples(p)
+  expect(h.load).toHaveBeenCalledTimes(1)
+  expect(sampleUnavailable('gone')).toBe(true)
 })

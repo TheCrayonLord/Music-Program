@@ -24,7 +24,7 @@ import {
 } from '../model/types'
 import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
-import { importSample } from '../audio/samples'
+import { ensureSamples, importSample, sampleUnavailable } from '../audio/samples'
 import { Knob } from './Knob'
 import { PRESET_LABELS, VOICE_LABELS } from './labels'
 import { usePlayback } from './playback'
@@ -101,6 +101,16 @@ export function TrackSettings() {
   const [importing, setImporting] = useState<DrumVoice | null>(null)
   const [sampleError, setSampleError] = useState('')
   useEffect(() => setSampleError(''), [track.id])
+  // Whether a sound's audio is here is only known once loading has been tried.
+  const [, setChecked] = useState(0)
+  useEffect(() => {
+    let current = true
+    void ensureSamples(store.getState().project).then(() => current && setChecked((n) => n + 1))
+    return () => {
+      current = false
+    }
+  }, [store, track.samples])
+
   const chooseSample = async (voice: DrumVoice, file: File) => {
     const trackId = track.id
     setImporting(voice)
@@ -251,6 +261,9 @@ export function TrackSettings() {
                     <>
                       <span className="sample-name" title={sample.name}>
                         {sample.name}
+                        {sampleUnavailable(sample.id) && (
+                          <em className="sample-missing"> — not on this device, built-in plays</em>
+                        )}
                       </span>
                       <button
                         aria-label={`Use the built-in ${VOICE_LABELS[voice]}`}

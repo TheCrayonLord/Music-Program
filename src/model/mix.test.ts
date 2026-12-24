@@ -32,13 +32,13 @@ test('pan and tone survive save, restore and duplicating the track; bad values a
 })
 
 test('tone maps to a low-pass when turned down and a high-pass when turned up', () => {
-  expect(toneFilter(0)).toEqual({ lowpass: 20000, highpass: 20 })
+  expect(toneFilter(0)).toEqual({ lowpass: 20000, highpass: 10 })
   const dark = toneFilter(-1)
-  expect(dark.highpass).toBe(20)
+  expect(dark.highpass).toBe(10)
   expect(dark.lowpass).toBeCloseTo(200)
   const thin = toneFilter(1)
   expect(thin.lowpass).toBe(20000)
   expect(thin.highpass).toBeCloseTo(4000)
   expect(toneFilter(-0.5).lowpass).toBeCloseTo(2000)
-  expect(toneFilter(NaN)).toEqual({ lowpass: 20000, highpass: 20 })
+  expect(toneFilter(NaN)).toEqual({ lowpass: 20000, highpass: 10 })
 })

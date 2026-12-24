@@ -126,6 +126,18 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
   ).connect(bus)
 
   let samples: Track['samples']
+  // The imported sound each drum is playing right now, if any.
+  const playing: Partial<Record<DrumVoice, Tone.ToneBufferSource>> = {}
+  const silence = (voice: DrumVoice, time?: number) => {
+    const source = playing[voice]
+    if (!source) return
+    delete playing[voice]
+    try {
+      source.stop(time)
+    } catch {
+      // Already over.
+    }
+  }
 
   // Each voice is monophonic; two starts at the same instant would throw, so hits are
   // nudged to stay strictly after that voice's previous hit.
@@ -148,10 +160,18 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
         // The context is named because, during an export, hits fire after Tone's "current"
         // context has gone back to the live one; the player must live where the kit does.
         const source = new Tone.ToneBufferSource({ url: buffer, context: bus.context }).connect(bus)
-        source.onended = () => source.dispose()
+        // One sound at a time per drum, like the built-in ones: a new hit ends the last.
+        silence(t.voice, at)
+        if (t.voice === 'closedHat') silence('openHat', at)
+        playing[t.voice] = source
+        source.onended = () => {
+          if (playing[t.voice] === source) delete playing[t.voice]
+          source.dispose()
+        }
         source.start(at, 0, undefined, t.velocity)
         return
       }
+      if (t.voice === 'closedHat') silence('openHat', at)
       switch (t.voice) {
         case 'kick':
           kick.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
@@ -189,8 +209,11 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
     setSamples(next) {
       samples = next
     },
-    releaseAll() {},
+    releaseAll() {
+      for (const voice of Object.keys(playing) as DrumVoice[]) silence(voice)
+    },
     dispose() {
+      for (const voice of Object.keys(playing) as DrumVoice[]) silence(voice)
       for (const n of nodes) n.dispose()
     },
   }
@@ -203,8 +226,9 @@ const oscillatorOf = (p: SynthParams) =>
 
 const envelopeOf = (p: SynthParams) => ({
   attack: p.attack,
-  decay: p.decay ?? 0.2,
-  sustain: p.sustain ?? 0.6,
+  // Bounded here too: a stored value outside these would make the synth throw.
+  decay: Math.min(4, Math.max(0.01, p.decay ?? 0.2)),
+  sustain: Math.min(1, Math.max(0, p.sustain ?? 0.6)),
   release: p.release,
 })
 
@@ -292,8 +316,9 @@ export function buildRig(p: Project): Rig {
     out.fan(reverbSend, delaySend)
     // instrument → tone (low-pass, high-pass) → pan → volume
     const input = new Tone.Gain(1)
-    const toneLow = new Tone.Filter(20000, 'lowpass')
-    const toneHigh = new Tone.Filter(20, 'highpass')
+    // Q of 0.707 keeps each filter flat up to its corner, so "off" changes nothing audible.
+    const toneLow = new Tone.Filter({ frequency: 20000, type: 'lowpass', Q: 0.707 })
+    const toneHigh = new Tone.Filter({ frequency: 10, type: 'highpass', Q: 0.707 })
     const panner = new Tone.Panner(0)
     input.chain(toneLow, toneHigh, panner, out)
     const voice =
@@ -350,7 +375,7 @@ export function buildRig(p: Project): Rig {
         nodes.setSamples(track.samples)
         set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
         const tone = toneFilter(track.tone ?? 0)
-        set(nodes.panner.pan, track.pan ?? 0)
+        set(nodes.panner.pan, Math.min(1, Math.max(-1, track.pan ?? 0)))
         set(nodes.toneLow.frequency, tone.lowpass)
         set(nodes.toneHigh.frequency, tone.highpass)
         set(nodes.reverbSend.gain, track.reverbSend)

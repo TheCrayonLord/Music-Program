@@ -64,3 +64,14 @@ test('restoring keeps only samples that came in the file, under their new ids', 
   expect(restored.tracks[0].samples).toEqual({ kick: { id: 'new-1', name: 'My kick' } })
   expect(sanitizeProject(JSON.parse(JSON.stringify(p))).tracks[0].samples ?? {}).toEqual({})
 })
+
+test('only sounds a drum track can actually play count as used', () => {
+  const base = createProject()
+  const p = setVoiceSample(base, base.tracks[0].id, 'kick', ref)
+  const odd = JSON.parse(JSON.stringify(p))
+  odd.tracks[0].samples.cowbell = { id: 'stray', name: 'x' }
+  odd.tracks[1].samples = { kick: { id: 'on-synth', name: 'x' } }
+  expect(projectSampleIds(odd)).toEqual(['sample-1'])
+  odd.tracks[0].samples.kick.name = 'n'.repeat(5000)
+  expect(isProject(odd)).toBe(false)
+})

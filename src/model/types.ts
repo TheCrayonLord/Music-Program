@@ -158,6 +158,7 @@ export function toneFilter(tone: number): { lowpass: number; highpass: number } 
   const t = Number.isFinite(tone) ? Math.min(1, Math.max(-1, tone)) : 0
   return {
     lowpass: t < 0 ? 20000 * (200 / 20000) ** -t : 20000,
-    highpass: t > 0 ? 20 * (4000 / 20) ** t : 20,
+    // Off sits well below anything audible so that it leaves deep kicks alone.
+    highpass: t > 0 ? 20 * (4000 / 20) ** t : 10,
   }
 }

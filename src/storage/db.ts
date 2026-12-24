@@ -1,11 +1,8 @@
-import { isProject } from '../model/project'
+import { isProject, projectSampleIds } from '../model/project'
 import type { Project } from '../model/types'
 
 const DB_NAME = 'beat-maker'
 const STORE = 'projects'
-export const SAMPLE_STORE = 'samples'
-/** Version 2 added the sample store. */
-const DB_VERSION = 2
 const LAST_KEY = 'beat-maker:last'
 
 export interface ProjectSummary {
@@ -14,7 +11,12 @@ export interface ProjectSummary {
   updatedAt: number
 }
 
-export function openDb(): Promise<IDBDatabase> {
+/**
+ * Opens (creating if needed) a database with one object store keyed by `id`. Each kind of data
+ * has its own database at version 1: raising a version would lock out a tab that is still
+ * running an older copy of the app.
+ */
+export function openStore(name: string, store: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('This browser has no storage available'))
@@ -22,17 +24,14 @@ export function openDb(): Promise<IDBDatabase> {
     }
     let request: IDBOpenDBRequest
     try {
-      request = indexedDB.open(DB_NAME, DB_VERSION)
+      request = indexedDB.open(name, 1)
     } catch (err) {
       reject(err)
       return
     }
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE)) {
-        request.result.createObjectStore(STORE, { keyPath: 'id' })
-      }
-      if (!request.result.objectStoreNames.contains(SAMPLE_STORE)) {
-        request.result.createObjectStore(SAMPLE_STORE, { keyPath: 'id' })
+      if (!request.result.objectStoreNames.contains(store)) {
+        request.result.createObjectStore(store, { keyPath: 'id' })
       }
     }
     request.onsuccess = () => resolve(request.result)
@@ -40,6 +39,8 @@ export function openDb(): Promise<IDBDatabase> {
     request.onblocked = () => reject(new Error('Storage is busy in another tab'))
   })
 }
+
+const openDb = () => openStore(DB_NAME, STORE)
 
 async function run<T>(
   mode: IDBTransactionMode,
@@ -71,6 +72,22 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     .filter(isProject)
     .map((p) => ({ id: p.id, name: p.name, updatedAt: p.updatedAt }))
     .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/**
+ * The id of every imported sound that any stored project uses. Null when storage could not be
+ * read, which must not be mistaken for "none are used".
+ */
+export async function storedSampleIds(): Promise<Set<string> | null> {
+  let all: unknown[]
+  try {
+    all = await run('readonly', (s) => s.getAll())
+  } catch {
+    return null
+  }
+  const ids = new Set<string>()
+  for (const p of all) if (isProject(p)) for (const id of projectSampleIds(p)) ids.add(id)
+  return ids
 }
 
 export async function loadProject(id: string): Promise<Project | null> {

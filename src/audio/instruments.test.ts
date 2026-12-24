@@ -13,6 +13,7 @@ const h = vi.hoisted(() => {
       pan = { value: 0, rampTo: vi.fn() }
       triggerAttackRelease = vi.fn()
       start = vi.fn()
+      stop = vi.fn()
       onended: unknown = null
       triggerRelease = vi.fn()
       releaseAll = vi.fn()
@@ -140,4 +141,54 @@ test('a drum sound with an imported sample plays the sample; without the audio i
   expect(h.made.ToneBufferSource).toHaveLength(1)
   expect(synthHits()).toBe(2)
   samples.clearSampleCache()
+})
+
+test('imported sounds stop with Stop, cut their own tail, and a closed hat chokes a sampled open hat', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const samples = await import('./samples')
+  h.made.ToneBufferSource = []
+  const base = createProject()
+  const drums = base.tracks[0].id
+  let p = setVoiceSample(base, drums, 'kick', { id: 'k', name: 'Kick' })
+  p = setVoiceSample(p, drums, 'openHat', { id: 'o', name: 'Open' })
+  samples.cacheSample('k', { duration: 8 } as AudioBuffer)
+  samples.cacheSample('o', { duration: 8 } as AudioBuffer)
+  const rig = buildRig(p)
+  const hit = (voice: 'kick' | 'openHat' | 'closedHat', time: number) =>
+    rig.trigger({ trackId: drums, kind: 'drum', voice, velocity: 1 }, time, 0.125)
+  const made = () => h.made.ToneBufferSource
+
+  hit('kick', 1)
+  hit('kick', 2)
+  // The second kick ends the first at the moment it starts.
+  expect(made()[0].stop).toHaveBeenCalledWith(2)
+  expect(made()[1].stop).not.toHaveBeenCalled()
+
+  hit('openHat', 3)
+  hit('closedHat', 4) // built-in closed hat
+  expect(made()[2].stop).toHaveBeenCalledWith(4)
+
+  rig.releaseAll()
+  expect(made()[1].stop).toHaveBeenCalled()
+
+  // A source that has finished is forgotten, not stopped again.
+  hit('kick', 5)
+  const finished = made()[3]
+  finished.onended()
+  hit('kick', 6)
+  expect(finished.stop).not.toHaveBeenCalled()
+  samples.clearSampleCache()
+})
+
+test('out-of-range pan and envelope values in stored data are tamed before they reach the audio', () => {
+  h.made.Panner = []
+  h.made.PolySynth = []
+  const p = createProject()
+  p.tracks[1].pan = 7
+  p.tracks[1].params = { ...p.tracks[1].params!, sustain: 5, decay: -3 }
+  buildRig(p)
+  expect(h.made.Panner[1].pan.value).toBe(1)
+  const options = h.made.PolySynth[0].args[1]
+  expect(options.envelope.sustain).toBe(1)
+  expect(options.envelope.decay).toBeGreaterThan(0)
 })

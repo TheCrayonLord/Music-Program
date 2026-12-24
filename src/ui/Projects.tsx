@@ -1,4 +1,9 @@
-import { MAX_BACKUP_BYTES, backupFromText, projectToFile } from '../storage/backup'
+import {
+  MAX_BACKUP_BYTES,
+  MAX_BACKUP_SAMPLE_BYTES,
+  backupFromText,
+  projectToFile,
+} from '../storage/backup'
 import { loadSample, saveSample } from '../storage/samples'
 import type { StoredSample } from '../storage/samples'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -185,6 +190,13 @@ export function Projects() {
     const samples = (await Promise.all(projectSampleIds(project).map(loadSample))).filter(
       (sample): sample is StoredSample => sample !== null,
     )
+    const audioBytes = samples.reduce((sum, sample) => sum + sample.bytes.byteLength, 0)
+    if (audioBytes > MAX_BACKUP_SAMPLE_BYTES) {
+      setStatus(
+        'This project has too many imported sounds to fit in one backup file. Remove a few of the larger ones and try again.',
+      )
+      return
+    }
     const file = projectToFile(project, samples)
     if (canShareFile(file)) {
       const outcome = await shareFile(file)

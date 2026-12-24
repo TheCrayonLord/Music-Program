@@ -13,6 +13,13 @@ export const MAX_SAMPLE_SECONDS = 10
  */
 const cache = new Map<string, AudioBuffer>()
 const loading = new Map<string, Promise<void>>()
+/** Ids that could not be loaded or decoded; not tried again until something new is imported. */
+const failed = new Set<string>()
+
+/** True once a sample has been looked for and could not be loaded on this device. */
+export function sampleUnavailable(id: string): boolean {
+  return failed.has(id)
+}
 
 /** The decoded audio for a sample, if it has been loaded. */
 export function sampleBuffer(id: string): AudioBuffer | undefined {
@@ -26,6 +33,7 @@ export function cacheSample(id: string, buffer: AudioBuffer): void {
 export function clearSampleCache(): void {
   cache.clear()
   loading.clear()
+  failed.clear()
 }
 
 async function decode(bytes: ArrayBuffer): Promise<AudioBuffer> {
@@ -38,7 +46,7 @@ async function decode(bytes: ArrayBuffer): Promise<AudioBuffer> {
  * missing or unreadable are skipped: those sounds fall back to the built-in drum.
  */
 export async function ensureSamples(p: Project): Promise<void> {
-  const missing = projectSampleIds(p).filter((id) => !cache.has(id))
+  const missing = projectSampleIds(p).filter((id) => !cache.has(id) && !failed.has(id))
   if (missing.length === 0) return
   await Promise.all(
     missing.map((id) => {
@@ -51,6 +59,7 @@ export async function ensureSamples(p: Project): Promise<void> {
           } catch {
             // Unreadable: leave it out.
           } finally {
+            if (!cache.has(id)) failed.add(id)
             loading.delete(id)
           }
         })()

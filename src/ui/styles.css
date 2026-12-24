@@ -1330,3 +1330,9 @@ button.primary {
   font-size: 14px;
   color: var(--dim);
 }
+
+.sample-missing {
+  color: #ffb4a8;
+  font-style: normal;
+  font-size: 0.8rem;
+}

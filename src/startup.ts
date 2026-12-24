@@ -1,7 +1,14 @@
 import { createDemoProject } from './model/demo'
 import { createProject } from './model/project'
 import type { Project } from './model/types'
-import { getLastProjectId, listProjects, loadProject, saveProject } from './storage/db'
+import {
+  getLastProjectId,
+  listProjects,
+  loadProject,
+  saveProject,
+  storedSampleIds,
+} from './storage/db'
+import { sweepSamples } from './storage/samples'
 
 const SEEN_KEY = 'beat-maker:seen'
 
@@ -45,4 +52,17 @@ export async function initialProject(): Promise<Project> {
     // Storage is not working; the demo is still better than an empty screen.
   }
   return demo
+}
+
+/**
+ * Frees the space of imported sounds no stored project uses any more (removed from a kit, or
+ * their project deleted). Never throws; if anything is uncertain, nothing is deleted.
+ */
+export async function tidySamples(): Promise<void> {
+  try {
+    const used = await storedSampleIds()
+    if (used) await sweepSamples(used)
+  } catch {
+    // Housekeeping only.
+  }
 }

@@ -64,4 +64,4 @@ Pushing to `main` builds the app and publishes it to GitHub Pages
 - `src/ui` — React components.
 
 The built-in sounds are synthesized; the app ships no audio files. Imported sounds are stored
-once per import and are not deleted when a project stops using them.
+in their own IndexedDB database; ones that no project has used for a day are removed at startup.

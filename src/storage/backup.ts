@@ -5,6 +5,8 @@ import type { StoredSample } from './samples'
 const FORMAT = 'beat-maker'
 /** Far larger than any real project; stops a wrong file from being read into memory. */
 export const MAX_BACKUP_BYTES = 60_000_000
+/** The most imported audio one backup may carry; as base64 it stays under MAX_BACKUP_BYTES. */
+export const MAX_BACKUP_SAMPLE_BYTES = 40_000_000
 /** Per sample, as stored in the file (base64 is a third larger than the audio). */
 const MAX_SAMPLE_CHARS = 4_200_000
 

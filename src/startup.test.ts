@@ -57,3 +57,17 @@ test('without a remembered project the newest saved one opens, not the demo', as
   await saveProject(b)
   expect((await initialProject()).id).toBe(b.id)
 })
+
+test('starting up clears out old sound files that no project uses any more', async () => {
+  const { saveSample, loadSample } = await import('./storage/samples')
+  const { setVoiceSample } = await import('./model/project')
+  const old = Date.now() - 3 * 24 * 60 * 60 * 1000
+  const base = createProject('Mine')
+  await saveProject(setVoiceSample(base, base.tracks[0].id, 'kick', { id: 'keep', name: 'k' }))
+  await saveSample({ id: 'keep', name: 'k', type: '', bytes: new ArrayBuffer(2), addedAt: old })
+  await saveSample({ id: 'junk', name: 'j', type: '', bytes: new ArrayBuffer(2), addedAt: old })
+  const { tidySamples } = await import('./startup')
+  await tidySamples()
+  expect(await loadSample('keep')).not.toBeNull()
+  expect(await loadSample('junk')).toBeNull()
+})

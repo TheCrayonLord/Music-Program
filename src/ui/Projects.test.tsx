@@ -317,3 +317,21 @@ test('backup and restore carry imported samples with the project', async () => {
   expect(ref.id).not.toBe('k1')
   expect([...new Uint8Array((await loadSample(ref.id))!.bytes)]).toEqual([1, 2, 3])
 })
+
+test('a project with more sound files than a backup can hold says so instead of writing a file that cannot be restored', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const { saveSample } = await import('../storage/samples')
+  const { DRUM_VOICES } = await import('../model/types')
+  const { MAX_BACKUP_SAMPLE_BYTES } = await import('../storage/backup')
+  let project = createProject('Heavy')
+  const each = Math.ceil(MAX_BACKUP_SAMPLE_BYTES / 4) + 1
+  for (const voice of DRUM_VOICES.slice(0, 4)) {
+    project = setVoiceSample(project, project.tracks[0].id, voice, { id: `s-${voice}`, name: voice })
+    await saveSample({ id: `s-${voice}`, name: voice, type: 'audio/wav', bytes: new ArrayBuffer(each) })
+  }
+  URL.createObjectURL = vi.fn(() => 'blob:fake')
+  const { user } = await openProjects(project)
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  expect(await screen.findByText(/too many imported sounds/i)).toBeInTheDocument()
+  expect(URL.createObjectURL).not.toHaveBeenCalled()
+})

@@ -129,6 +129,10 @@ function isSynthParams(v: unknown): boolean {
   )
 }
 
+/** A value stored under the record's own key, never one inherited from Object.prototype. */
+const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined
+
 function isSampleRef(v: unknown): v is SampleRef {
   return (
     isRecord(v) &&
@@ -136,7 +140,8 @@ function isSampleRef(v: unknown): v is SampleRef {
     v.id.length > 0 &&
     v.id.length <= 100 &&
     !(v.id in Object.prototype) &&
-    typeof v.name === 'string'
+    typeof v.name === 'string' &&
+    v.name.length <= 200
   )
 }
 
@@ -254,9 +259,6 @@ export function sanitizeProject(
 ): Project {
   const trackIds = new Map(p.tracks.map((t) => [t.id, newId()]))
   const patternIds = new Map(p.patterns.map((pat) => [pat.id, newId()]))
-  const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
-    record && Object.hasOwn(record, key) ? record[key] : undefined
-
   const keptSamples = (t: Track) => {
     const kept: Partial<Record<DrumVoice, SampleRef>> = {}
     for (const voice of DRUM_VOICES) {
@@ -426,8 +428,9 @@ export function setVoiceSample(
     const { [voice]: _gone, ...rest } = track.samples!
     samples = rest
   } else {
-    if (!isSampleRef(sample)) return p
+    if (typeof sample.name !== 'string') return p
     const next = { id: sample.id, name: sample.name.trim().slice(0, 60) || 'Sample' }
+    if (!isSampleRef(next)) return p
     if (current && current.id === next.id && current.name === next.name) return p
     samples = { ...track.samples, [voice]: next }
   }
@@ -439,7 +442,11 @@ export function setVoiceSample(
 export function projectSampleIds(p: Project): string[] {
   const ids = new Set<string>()
   for (const track of p.tracks) {
-    for (const ref of Object.values(track.samples ?? {})) if (ref) ids.add(ref.id)
+    if (track.kind !== 'drums' || !track.samples) continue
+    for (const voice of DRUM_VOICES) {
+      const ref = own(track.samples as Record<string, SampleRef>, voice)
+      if (ref) ids.add(ref.id)
+    }
   }
   return [...ids]
 }

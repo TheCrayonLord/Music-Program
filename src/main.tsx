@@ -4,7 +4,7 @@ import { createEngine } from './audio/engine'
 import { createProject } from './model/project'
 import type { Project } from './model/types'
 import { createStore } from './state/store'
-import { initialProject } from './startup'
+import { initialProject, tidySamples } from './startup'
 import { saveProject, setLastProjectId } from './storage/db'
 import { App } from './ui/App'
 import './ui/styles.css'
@@ -28,6 +28,8 @@ async function boot() {
 
   const store = createStore(await initialProjectOrFresh(), saveProject)
   const engine = createEngine(() => store.getState().project)
+  // Housekeeping, once the app is up: free imported sounds nothing uses any more.
+  setTimeout(() => void tidySamples(), 5000)
 
   let openId = store.getState().project.id
   let askedToPersist = false

@@ -3,6 +3,9 @@ import type { Project } from '../model/types'
 
 const DB_NAME = 'beat-maker'
 const STORE = 'projects'
+export const SAMPLE_STORE = 'samples'
+/** Version 2 added the sample store. */
+const DB_VERSION = 2
 const LAST_KEY = 'beat-maker:last'
 
 export interface ProjectSummary {
@@ -11,7 +14,7 @@ export interface ProjectSummary {
   updatedAt: number
 }
 
-function openDb(): Promise<IDBDatabase> {
+export function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('This browser has no storage available'))
@@ -19,7 +22,7 @@ function openDb(): Promise<IDBDatabase> {
     }
     let request: IDBOpenDBRequest
     try {
-      request = indexedDB.open(DB_NAME, 1)
+      request = indexedDB.open(DB_NAME, DB_VERSION)
     } catch (err) {
       reject(err)
       return
@@ -27,6 +30,9 @@ function openDb(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE, { keyPath: 'id' })
+      }
+      if (!request.result.objectStoreNames.contains(SAMPLE_STORE)) {
+        request.result.createObjectStore(SAMPLE_STORE, { keyPath: 'id' })
       }
     }
     request.onsuccess = () => resolve(request.result)

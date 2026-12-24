@@ -679,7 +679,8 @@ ul {
 
 .knob {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  /* The last column fits readings as long as "Thinner 100". */
+  grid-template-columns: 64px minmax(0, 1fr) 82px;
   align-items: center;
   gap: 8px;
 }
@@ -1220,7 +1221,7 @@ button.primary {
   margin: 0;
   padding: 6px 10px;
   font-size: 13px;
-  color: var(--muted, #9aa0ae);
+  color: var(--dim);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-bottom: 1px solid var(--line);
 }
@@ -1277,7 +1278,55 @@ button.primary {
   }
 }
 
-/* Room for readings such as "Thinner 100". */
-.knob-value {
-  min-width: 78px;
+/* ---------- your own sounds ---------- */
+
+.settings-note,
+.settings-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.settings-status:empty {
+  display: none;
+}
+
+.settings-status {
+  color: #ffb4a8;
+}
+
+.sample-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.sample-rows li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sample-rows .file-button {
+  grid-column: 2 / 4;
+  justify-content: center;
+  position: relative;
+}
+
+.sample-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 10px;
+  line-height: var(--tap);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.sample-voice {
+  font-size: 14px;
+  color: var(--dim);
 }

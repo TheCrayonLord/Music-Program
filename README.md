@@ -9,6 +9,12 @@ installed to the home screen.
 - **Tracks** are drum kits or synths. Tap a track to edit what it plays; use the slider for
   volume, **M** to mute, **S** to solo, and ⚙ for its sound and effects. For a drum track, ⚙
   also has a level slider for each drum sound. **Vol** at the top is the overall volume.
+- **Sounds**: six drum kits (Clean, 808, Lo-fi, House, Trap, Rock) and ten synth sounds (Bass,
+  Sub bass, Lead, Big lead, Pad, Strings, Pluck, Keys, Organ, Bell).
+- **Your own sounds**: in a drum track's ⚙, replace any drum with a short audio file from your
+  device (WAV, MP3 and whatever else your browser can play; up to 3 MB and 10 seconds). The
+  file is kept on the device and is included in backup files.
+- **Pan and Tone** (in ⚙) place a track left or right and darken or thin its sound.
 - **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose
   whether new hits are soft, normal or loud.
 - **Synth tracks** have a piano roll: tap to add a note, drag it to move it, drag its right end
@@ -53,8 +59,9 @@ Pushing to `main` builds the app and publishes it to GitHub Pages
 - `src/model` — the project data and every edit to it, as pure functions. No browser APIs.
 - `src/audio` — instruments and effects (Tone.js), live playback, offline rendering, WAV encoding.
   Live playback and export share the same per-step code, so the exported file matches what you hear.
-- `src/storage` — projects in IndexedDB.
+- `src/storage` — projects and imported sounds in IndexedDB; backup files.
 - `src/state` — the store: undo/redo and autosave.
 - `src/ui` — React components.
 
-All sounds are synthesized; there are no audio sample files.
+The built-in sounds are synthesized; the app ships no audio files. Imported sounds are stored
+once per import and are not deleted when a project stops using them.

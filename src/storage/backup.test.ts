@@ -112,3 +112,46 @@ test('isProject refuses duplicate track or pattern ids and ids that clash with b
   expect(isProject(c)).toBe(false)
   expect(isProject(raw())).toBe(true)
 })
+
+// --- imported samples travel with the backup ---
+
+import { setVoiceSample } from '../model/project'
+import { backupFromText } from './backup'
+
+function withSample() {
+  const base = createProject()
+  const p = setVoiceSample(base, base.tracks[0].id, 'kick', { id: 'old-id', name: 'My kick' })
+  const bytes = new Uint8Array(1000).map((_, i) => (i * 7) % 256).buffer
+  return { p, sample: { id: 'old-id', name: 'My kick', type: 'audio/wav', bytes } }
+}
+
+test('a backup carries the audio of imported samples, under new ids on restore', async () => {
+  const { p, sample } = withSample()
+  const back = backupFromText(await projectToFile(p, [sample]).text())!
+  expect(back.samples).toHaveLength(1)
+  const restored = back.samples[0]
+  expect(restored.id).not.toBe('old-id')
+  expect(restored).toMatchObject({ name: 'My kick', type: 'audio/wav' })
+  expect([...new Uint8Array(restored.bytes)]).toEqual([...new Uint8Array(sample.bytes)])
+  expect(back.project.tracks[0].samples).toEqual({ kick: { id: restored.id, name: 'My kick' } })
+})
+
+test('a sample whose audio is not in the file is dropped from the project, not left dangling', async () => {
+  const { p } = withSample()
+  const back = backupFromText(await projectToFile(p, []).text())!
+  expect(back.samples).toEqual([])
+  expect(back.project.tracks[0].samples ?? {}).toEqual({})
+})
+
+test('junk in the samples list is ignored without losing the project', async () => {
+  const { p, sample } = withSample()
+  const raw = JSON.parse(await projectToFile(p, [sample]).text())
+  raw.samples.push({ id: 'x', name: 'bad', type: 'audio/wav', data: '!!!not base64!!!' }, 42, null, {
+    id: 5,
+  })
+  raw.samples.push(...Array.from({ length: 500 }, (_, i) => ({ ...raw.samples[0], id: `extra${i}` })))
+  const back = backupFromText(JSON.stringify(raw))!
+  expect(back.project.tracks[0].samples?.kick?.name).toBe('My kick')
+  // Only samples the project actually uses are kept.
+  expect(back.samples).toHaveLength(1)
+})

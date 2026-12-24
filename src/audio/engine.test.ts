@@ -31,6 +31,7 @@ vi.mock('tone', () => ({
   now: () => 0,
 }))
 vi.mock('./instruments', () => ({ buildRig: vi.fn(() => h.rig) }))
+vi.mock('./samples', () => ({ ensureSamples: vi.fn(async () => {}) }))
 
 import { createEngine } from './engine'
 
@@ -236,4 +237,12 @@ test('song playback can start from a later block and still wraps to the first', 
   fire(17)
   expect(seen[0]).toBe('1:0')
   expect(seen[16]).toBe('0:0')
+})
+
+test('play makes sure imported samples are loaded before the first step', async () => {
+  const { ensureSamples } = await import('./samples')
+  const p = kicks(0)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  expect(ensureSamples).toHaveBeenCalledWith(p)
 })

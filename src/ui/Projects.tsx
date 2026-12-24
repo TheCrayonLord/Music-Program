@@ -1,7 +1,9 @@
-import { MAX_BACKUP_BYTES, projectFromText, projectToFile } from '../storage/backup'
+import { MAX_BACKUP_BYTES, backupFromText, projectToFile } from '../storage/backup'
+import { loadSample, saveSample } from '../storage/samples'
+import type { StoredSample } from '../storage/samples'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { canShareFile, downloadFile, renderWavFile, shareFile } from '../audio/exportFile'
-import { createProject, newId, renameProject } from '../model/project'
+import { createProject, newId, projectSampleIds, renameProject } from '../model/project'
 import type { Project } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { deleteProject, listProjects, loadProject, saveProject } from '../storage/db'
@@ -178,7 +180,12 @@ export function Projects() {
   }
 
   const backUp = async () => {
-    const file = projectToFile(store.getState().project)
+    const project = store.getState().project
+    // The audio of imported sounds goes into the file too.
+    const samples = (await Promise.all(projectSampleIds(project).map(loadSample))).filter(
+      (sample): sample is StoredSample => sample !== null,
+    )
+    const file = projectToFile(project, samples)
     if (canShareFile(file)) {
       const outcome = await shareFile(file)
       if (outcome !== 'cancelled') setStatus('Backup saved.')
@@ -193,13 +200,15 @@ export function Projects() {
       setStatus(`"${file.name}" is too large to be a Beat Maker project file.`)
       return
     }
-    const project = projectFromText(await file.text().catch(() => ''))
-    if (!project) {
+    const backup = backupFromText(await file.text().catch(() => ''))
+    if (!backup) {
       setStatus(`"${file.name}" isn't a Beat Maker project file.`)
       return
     }
     if (!(await leaveCurrent())) return
+    const { project, samples } = backup
     try {
+      for (const sample of samples) await saveSample(sample)
       await saveProject(project)
     } catch {
       setStatus("Couldn't save the restored project on this device.")

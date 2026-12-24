@@ -4,6 +4,7 @@ import { addPattern, createProject, setArrangement, setBpm, setPatternLength } f
 const h = vi.hoisted(() => ({ offline: vi.fn() }))
 vi.mock('tone', () => ({ Offline: h.offline }))
 vi.mock('./instruments', () => ({ buildRig: vi.fn() }))
+vi.mock('./samples', () => ({ ensureSamples: vi.fn(async () => {}) }))
 
 import { renderSong } from './render'
 
@@ -32,4 +33,11 @@ test('refuses songs longer than 10 minutes instead of exhausting memory', async 
   p = setArrangement(p, Array.from({ length: 26 }, () => long)) // 624 s
   await expect(renderSong(p)).rejects.toThrow(/10 minutes/)
   expect(h.offline).not.toHaveBeenCalled()
+})
+
+test('imported samples are loaded before rendering starts', async () => {
+  const { ensureSamples } = await import('./samples')
+  const p = createProject()
+  await renderSong(p)
+  expect(ensureSamples).toHaveBeenCalledWith(p)
 })

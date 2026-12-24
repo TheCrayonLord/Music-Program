@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Engine } from '../audio/engine'
+import { ensureSamples } from '../audio/samples'
 import { StoreContext, useStore } from '../state/store'
 import { CONFLICT_MESSAGE } from '../storage/db'
 import type { Store } from '../state/store'
@@ -211,10 +212,15 @@ export function App({ store, engine }: { store: Store; engine: Engine }) {
   useEffect(() => {
     let last = store.getState()
     engine.sync(last.project)
+    void ensureSamples(last.project)
     engine.setPattern(last.ui.patternId)
     return store.subscribe(() => {
       const next = store.getState()
-      if (next.project !== last.project) engine.sync(next.project)
+      if (next.project !== last.project) {
+        engine.sync(next.project)
+        // Imported sounds of a newly opened project (cheap when they are already loaded).
+        void ensureSamples(next.project)
+      }
       if (next.ui.patternId !== last.ui.patternId) engine.setPattern(next.ui.patternId)
       // Pattern and song playback count steps differently, so a mode switch stops playback.
       if (next.ui.mode !== last.ui.mode && engine.isPlaying()) stop()

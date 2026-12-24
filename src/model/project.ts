@@ -23,6 +23,7 @@ import type {
   Pattern,
   Part,
   PatternLength,
+  SampleRef,
   Strength,
   Project,
   SynthParams,
@@ -128,6 +129,17 @@ function isSynthParams(v: unknown): boolean {
   )
 }
 
+function isSampleRef(v: unknown): v is SampleRef {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    v.id.length > 0 &&
+    v.id.length <= 100 &&
+    !(v.id in Object.prototype) &&
+    typeof v.name === 'string'
+  )
+}
+
 function isTrack(v: unknown): boolean {
   return (
     isRecord(v) &&
@@ -145,7 +157,9 @@ function isTrack(v: unknown): boolean {
     (v.pan === undefined || isNum(v.pan)) &&
     (v.tone === undefined || isNum(v.tone)) &&
     (v.voiceLevels === undefined ||
-      (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum)))
+      (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum))) &&
+    (v.samples === undefined ||
+      (isRecord(v.samples) && Object.values(v.samples).every(isSampleRef)))
   )
 }
 
@@ -233,11 +247,25 @@ const MAX_IMPORTED_NOTES = 1024
  * only what the app itself could have made: known tracks and voices, names of normal length,
  * in-range values and a sane number of notes. The result is a new project.
  */
-export function sanitizeProject(p: Project): Project {
+export function sanitizeProject(
+  p: Project,
+  /** Old id → new id of the samples that came with the project; other references are dropped. */
+  sampleIds: ReadonlyMap<string, string> = new Map(),
+): Project {
   const trackIds = new Map(p.tracks.map((t) => [t.id, newId()]))
   const patternIds = new Map(p.patterns.map((pat) => [pat.id, newId()]))
   const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
     record && Object.hasOwn(record, key) ? record[key] : undefined
+
+  const keptSamples = (t: Track) => {
+    const kept: Partial<Record<DrumVoice, SampleRef>> = {}
+    for (const voice of DRUM_VOICES) {
+      const ref = own(t.samples as Record<string, SampleRef> | undefined, voice)
+      const id = ref && sampleIds.get(ref.id)
+      if (ref && id) kept[voice] = { id, name: ref.name.trim().slice(0, 60) || 'Sample' }
+    }
+    return Object.keys(kept).length > 0 ? { samples: kept } : {}
+  }
 
   const tracks: Track[] = p.tracks.map((t) => ({
     id: trackIds.get(t.id)!,
@@ -262,6 +290,7 @@ export function sanitizeProject(p: Project): Project {
           ),
         }
       : {}),
+    ...(t.kind === 'drums' && t.samples ? keptSamples(t) : {}),
   }))
 
   const patterns: Pattern[] = p.patterns.map((pat, i) => {
@@ -379,6 +408,40 @@ export function setVoiceLevel(
   if (next === voiceLevel(track, voice)) return p
   const changed: Track = { ...track, voiceLevels: { ...track.voiceLevels, [voice]: next } }
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
+}
+
+/** Replaces one sound of a drum track with an imported sample, or (null) puts the built-in back. */
+export function setVoiceSample(
+  p: Project,
+  trackId: string,
+  voice: DrumVoice,
+  sample: SampleRef | null,
+): Project {
+  const track = findTrack(p, trackId)
+  if (!track || track.kind !== 'drums' || !DRUM_VOICES.includes(voice)) return p
+  const current = track.samples?.[voice]
+  let samples: Partial<Record<DrumVoice, SampleRef>>
+  if (sample === null) {
+    if (!current) return p
+    const { [voice]: _gone, ...rest } = track.samples!
+    samples = rest
+  } else {
+    if (!isSampleRef(sample)) return p
+    const next = { id: sample.id, name: sample.name.trim().slice(0, 60) || 'Sample' }
+    if (current && current.id === next.id && current.name === next.name) return p
+    samples = { ...track.samples, [voice]: next }
+  }
+  const changed: Track = { ...track, samples }
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
+}
+
+/** The id of every imported sample the project uses, each once. */
+export function projectSampleIds(p: Project): string[] {
+  const ids = new Set<string>()
+  for (const track of p.tracks) {
+    for (const ref of Object.values(track.samples ?? {})) if (ref) ids.add(ref.id)
+  }
+  return [...ids]
 }
 
 export function renameProject(p: Project, name: string): Project {

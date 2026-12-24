@@ -5,6 +5,7 @@ import type { Trigger } from '../model/timeline'
 import { toneFilter } from '../model/types'
 import type { DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
 import { DRUM_KITS } from './presets'
+import { sampleBuffer } from './samples'
 
 export interface Rig {
   /** Start one sound at an audio-clock time. stepSec is the current length of a sixteenth. */
@@ -26,11 +27,16 @@ interface TrackNodes {
   delaySend: Tone.Gain
   trigger(t: Trigger, time: number, stepSec: number): void
   setParams(params: SynthParams): void
+  /** Drum tracks: which sounds are replaced by imported samples. */
+  setSamples(samples: Track['samples']): void
   releaseAll(): void
   dispose(): void
 }
 
-type VoiceNodes = Pick<TrackNodes, 'trigger' | 'setParams' | 'releaseAll' | 'dispose'>
+type VoiceNodes = Pick<
+  TrackNodes,
+  'trigger' | 'setParams' | 'setSamples' | 'releaseAll' | 'dispose'
+>
 
 const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 const toDb = (gain: number) => 20 * Math.log10(Math.max(gain, 0.0001))
@@ -119,6 +125,8 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
     }),
   ).connect(bus)
 
+  let samples: Track['samples']
+
   // Each voice is monophonic; two starts at the same instant would throw, so hits are
   // nudged to stay strictly after that voice's previous hit.
   const last: Partial<Record<DrumVoice, number>> = {}
@@ -133,6 +141,17 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
       if (t.kind !== 'drum') return
       const p = k.voices[t.voice]
       const at = after(t.voice, time)
+      const ref = samples?.[t.voice]
+      const buffer = ref && sampleBuffer(ref.id)
+      if (buffer) {
+        // An imported sound: one short-lived player per hit, through the kit's own tone.
+        // The context is named because, during an export, hits fire after Tone's "current"
+        // context has gone back to the live one; the player must live where the kit does.
+        const source = new Tone.ToneBufferSource({ url: buffer, context: bus.context }).connect(bus)
+        source.onended = () => source.dispose()
+        source.start(at, 0, undefined, t.velocity)
+        return
+      }
       switch (t.voice) {
         case 'kick':
           kick.triggerAttackRelease(p.freq, p.decay, at, t.velocity)
@@ -167,6 +186,9 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
       }
     },
     setParams() {},
+    setSamples(next) {
+      samples = next
+    },
     releaseAll() {},
     dispose() {
       for (const n of nodes) n.dispose()
@@ -218,6 +240,7 @@ function buildSynth(
       synth.set({ oscillator: oscillatorOf(next), envelope: envelopeOf(next) })
       if (thickChanged) synth.volume.value = next.thick ? -8.5 : -8
     },
+    setSamples() {},
     releaseAll() {
       // PolySynth schedules each note's release (and any not-yet-due attack) on a timer that
       // releaseAll() does not cancel. A disposed synth ignores those timers, so replacing it is
@@ -324,6 +347,7 @@ export function buildRig(p: Project): Rig {
           tracks.set(track.id, nodes)
         }
         if (track.params) nodes.setParams(track.params)
+        nodes.setSamples(track.samples)
         set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
         const tone = toneFilter(track.tone ?? 0)
         set(nodes.panner.pan, track.pan ?? 0)

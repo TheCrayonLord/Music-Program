@@ -5,6 +5,7 @@ import {
   moveTrack,
   removeTrack,
   setVoiceLevel,
+  setVoiceSample,
   updateTrack,
   voiceLevel,
 } from '../model/project'
@@ -23,6 +24,7 @@ import {
 } from '../model/types'
 import type { DrumKit, DrumVoice, SynthParams, SynthPreset, Track, Wave } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
+import { importSample } from '../audio/samples'
 import { Knob } from './Knob'
 import { PRESET_LABELS, VOICE_LABELS } from './labels'
 import { usePlayback } from './playback'
@@ -95,6 +97,24 @@ export function TrackSettings() {
   }
   const count = useStore((s) => s.project.tracks.length)
   const index = useStore((s) => s.project.tracks.findIndex((t) => t.id === track.id))
+
+  const [importing, setImporting] = useState<DrumVoice | null>(null)
+  const [sampleError, setSampleError] = useState('')
+  useEffect(() => setSampleError(''), [track.id])
+  const chooseSample = async (voice: DrumVoice, file: File) => {
+    const trackId = track.id
+    setImporting(voice)
+    setSampleError('')
+    try {
+      const sample = await importSample(file)
+      store.edit((p) => setVoiceSample(p, trackId, voice, sample))
+      engine.preview(trackId, { voice, velocity: DEFAULT_VELOCITY * voiceLevel(track, voice) })
+    } catch (err) {
+      setSampleError(err instanceof Error ? err.message : "Couldn't use that file.")
+    } finally {
+      setImporting(null)
+    }
+  }
 
   const duplicate = () => {
     const before = store.getState().project.tracks.length
@@ -212,6 +232,57 @@ export function TrackSettings() {
               }}
             />
           ))}
+        </>
+      )}
+
+      {track.kind === 'drums' && (
+        <>
+          <h3>Your own sounds</h3>
+          <p className="settings-note">
+            Replace any drum with a short audio file from this device (WAV or MP3, up to 3 MB).
+          </p>
+          <ul className="sample-rows">
+            {DRUM_VOICES.map((voice) => {
+              const sample = track.samples?.[voice]
+              return (
+                <li key={voice}>
+                  <span className="sample-voice">{VOICE_LABELS[voice]}</span>
+                  {sample ? (
+                    <>
+                      <span className="sample-name" title={sample.name}>
+                        {sample.name}
+                      </span>
+                      <button
+                        aria-label={`Use the built-in ${VOICE_LABELS[voice]}`}
+                        title="Go back to the built-in sound"
+                        onClick={() => store.edit((p) => setVoiceSample(p, track.id, voice, null))}
+                      >
+                        ✕
+                      </button>
+                    </>
+                  ) : (
+                    <label className={importing ? 'file-button disabled' : 'file-button'}>
+                      {importing === voice ? 'Loading…' : 'Choose file'}
+                      <input
+                        type="file"
+                        accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aif,.aiff"
+                        aria-label={`Choose a sound file for ${VOICE_LABELS[voice]}`}
+                        disabled={importing !== null}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          e.target.value = ''
+                          if (file) void chooseSample(voice, file)
+                        }}
+                      />
+                    </label>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <p className="settings-status" role="status">
+            {sampleError}
+          </p>
         </>
       )}
 

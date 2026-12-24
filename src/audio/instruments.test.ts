@@ -12,6 +12,8 @@ const h = vi.hoisted(() => {
       delayTime = { value: 0, rampTo: vi.fn() }
       pan = { value: 0, rampTo: vi.fn() }
       triggerAttackRelease = vi.fn()
+      start = vi.fn()
+      onended: unknown = null
       triggerRelease = vi.fn()
       releaseAll = vi.fn()
       set = vi.fn()
@@ -44,6 +46,7 @@ vi.mock('tone', () => ({
   Filter: h.node('Filter'),
   Limiter: h.node('Limiter'),
   Panner: h.node('Panner'),
+  ToneBufferSource: h.node('ToneBufferSource'),
   Convolver: h.node('Convolver'),
   FeedbackDelay: h.node('FeedbackDelay'),
   Distortion: h.node('Distortion'),
@@ -108,4 +111,33 @@ test('each track gets a panner and tone filters that follow the project', async 
   rig.sync(updateTrack(p, drums, { pan: 0.25 }))
   expect(pan.rampTo.mock.calls.at(-1)?.[0]).toBe(0.25)
   expect(freqs().some((f: number) => Math.abs(f - 200) < 1)).toBe(false)
+})
+
+test('a drum sound with an imported sample plays the sample; without the audio it falls back', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const samples = await import('./samples')
+  h.made.ToneBufferSource = []
+  h.made.MembraneSynth = []
+  const base = createProject()
+  const drums = base.tracks[0].id
+  const p = setVoiceSample(base, drums, 'kick', { id: 'k1', name: 'Kick' })
+  const rig = buildRig(p)
+  const kick = { trackId: drums, kind: 'drum', voice: 'kick', velocity: 0.5 } as const
+  const synthHits = () => h.made.MembraneSynth.reduce((n: number, m: any) => n + m.triggerAttackRelease.mock.calls.length, 0)
+
+  rig.trigger(kick, 1, 0.125) // audio not loaded yet
+  expect(h.made.ToneBufferSource).toHaveLength(0)
+  expect(synthHits()).toBe(1)
+
+  samples.cacheSample('k1', { duration: 0.3 } as AudioBuffer)
+  rig.trigger(kick, 2, 0.125)
+  expect(h.made.ToneBufferSource).toHaveLength(1)
+  expect(h.made.ToneBufferSource[0].start).toHaveBeenCalledWith(2, 0, undefined, 0.5)
+  expect(synthHits()).toBe(1)
+
+  rig.sync(setVoiceSample(p, drums, 'kick', null))
+  rig.trigger(kick, 3, 0.125)
+  expect(h.made.ToneBufferSource).toHaveLength(1)
+  expect(synthHits()).toBe(2)
+  samples.clearSampleCache()
 })

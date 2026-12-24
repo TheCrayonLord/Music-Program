@@ -289,9 +289,31 @@ test('restoring a file that is not a project says so and changes nothing', async
 test('a file far too big to be a project is refused with a reason, without being read', async () => {
   const { user } = await openProjects()
   const file = new File(['x'], 'huge.json', { type: 'application/json' })
-  Object.defineProperty(file, 'size', { value: 50_000_000 })
+  Object.defineProperty(file, 'size', { value: 500_000_000 })
   const text = vi.spyOn(file, 'text')
   await user.upload(screen.getByLabelText('Restore from file'), file)
   expect(await screen.findByText(/too large/i)).toBeInTheDocument()
   expect(text).not.toHaveBeenCalled()
+})
+
+test('backup and restore carry imported samples with the project', async () => {
+  const { setVoiceSample } = await import('../model/project')
+  const { loadSample, saveSample } = await import('../storage/samples')
+  const base = createProject('Sampled')
+  const project = setVoiceSample(base, base.tracks[0].id, 'kick', { id: 'k1', name: 'My kick' })
+  await saveSample({ id: 'k1', name: 'My kick', type: 'audio/wav', bytes: new Uint8Array([1, 2, 3]).buffer })
+  let saved: Blob | null = null
+  URL.createObjectURL = vi.fn((b: Blob) => {
+    saved = b
+    return 'blob:fake'
+  })
+  const { user, store } = await openProjects(project)
+  await user.click(screen.getByRole('button', { name: 'Back up to file' }))
+  await waitFor(() => expect(saved).not.toBeNull())
+  const file = new File([await saved!.text()], 'Sampled.beatmaker.json', { type: 'application/json' })
+  await user.upload(screen.getByLabelText('Restore from file'), file)
+  await waitFor(() => expect(store.getState().project.id).not.toBe(project.id))
+  const ref = store.getState().project.tracks[0].samples!.kick!
+  expect(ref.id).not.toBe('k1')
+  expect([...new Uint8Array((await loadSample(ref.id))!.bytes)]).toEqual([1, 2, 3])
 })

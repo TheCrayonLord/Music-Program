@@ -3,6 +3,12 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { SYNTH_PRESETS } from '../audio/presets'
 import { renderApp } from './test-utils'
 
+const h = vi.hoisted(() => ({ importSample: vi.fn(), ensureSamples: vi.fn(async () => {}) }))
+vi.mock('../audio/samples', () => ({
+  importSample: h.importSample,
+  ensureSamples: h.ensureSamples,
+}))
+
 afterEach(() => vi.restoreAllMocks())
 
 async function openSettings(name: 'Drums' | 'Bass') {
@@ -167,4 +173,36 @@ test('Pan and Tone sliders change the track and say where they are', async () =>
   fireEvent.change(screen.getByRole('slider', { name: 'Tone' }), { target: { value: '0.4' } })
   expect(track().tone).toBe(0.4)
   expect(screen.getByText('Thinner 40')).toBeInTheDocument()
+})
+
+// --- your own sounds ---
+
+test('choosing an audio file replaces that drum sound, and it can be put back', async () => {
+  h.importSample.mockResolvedValue({ id: 's1', name: 'Fat kick' })
+  const { user, store, engine, id } = await openSettings('Drums')
+  const file = new File(['x'], 'Fat kick.wav', { type: 'audio/wav' })
+  await user.upload(screen.getByLabelText('Choose a sound file for Kick'), file)
+  expect(h.importSample).toHaveBeenCalledWith(file)
+  expect(await screen.findByText('Fat kick')).toBeInTheDocument()
+  expect(store.getState().project.tracks[0].samples).toEqual({ kick: { id: 's1', name: 'Fat kick' } })
+  expect(engine.preview).toHaveBeenLastCalledWith(id, expect.objectContaining({ voice: 'kick' }))
+  await user.click(screen.getByRole('button', { name: 'Use the built-in Kick' }))
+  expect(store.getState().project.tracks[0].samples?.kick).toBeUndefined()
+  expect(screen.getByLabelText('Choose a sound file for Kick')).toBeInTheDocument()
+})
+
+test('a file that cannot be used shows the reason and changes nothing', async () => {
+  h.importSample.mockRejectedValue(new Error('"notes.txt" is not audio.'))
+  const { user, store } = await openSettings('Drums')
+  await user.upload(
+    screen.getByLabelText('Choose a sound file for Snare'),
+    new File(['x'], 'notes.txt', { type: 'audio/wav' }),
+  )
+  expect(await screen.findByText('"notes.txt" is not audio.')).toBeInTheDocument()
+  expect(store.getState().project.tracks[0].samples).toBeUndefined()
+})
+
+test('synth tracks have no sound files to choose', async () => {
+  await openSettings('Bass')
+  expect(screen.queryByLabelText(/Choose a sound file/)).not.toBeInTheDocument()
 })

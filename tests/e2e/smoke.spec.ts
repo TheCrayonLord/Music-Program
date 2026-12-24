@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 // Start from an empty project, not the first-launch demo beat.
@@ -89,4 +89,84 @@ test('loads offline after first visit', async ({ page, context }) => {
   await page.reload()
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Drums' })).toBeVisible()
+})
+
+/** A 0.2 s, 1 kHz tone as a 16-bit mono WAV file: easy to tell apart from a built-in kick. */
+function toneWav(): Buffer {
+  const rate = 44100
+  const n = Math.floor(rate * 0.2)
+  const buf = Buffer.alloc(44 + n * 2)
+  buf.write('RIFF', 0)
+  buf.writeUInt32LE(36 + n * 2, 4)
+  buf.write('WAVEfmt ', 8)
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20)
+  buf.writeUInt16LE(1, 22)
+  buf.writeUInt32LE(rate, 24)
+  buf.writeUInt32LE(rate * 2, 28)
+  buf.writeUInt16LE(2, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write('data', 36)
+  buf.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) {
+    buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 1000 * i) / rate) * 20000), 44 + i * 2)
+  }
+  return buf
+}
+
+/** Zero crossings per second in the first 150 ms of the left channel of an exported WAV. */
+function crossingsPerSecond(path: string): number {
+  const wav = readFileSync(path)
+  const samples = Math.floor(44100 * 0.15)
+  let crossings = 0
+  let last = 0
+  for (let i = 0; i < samples; i++) {
+    const v = wav.readInt16LE(44 + i * 4)
+    if (Math.abs(v) < 200) continue
+    if (last !== 0 && Math.sign(v) !== Math.sign(last)) crossings++
+    last = v
+  }
+  return crossings / 0.15
+}
+
+test('an imported sound replaces a drum, is heard in the export, and survives a reload', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
+  await page.getByRole('button', { name: 'Kick step 1', exact: true }).click()
+
+  const exportIt = async () => {
+    await page.getByRole('button', { name: /^Projects/ }).click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export WAV' }).click(),
+    ])
+    const path = await download.path()
+    await page.getByRole('button', { name: 'Close projects' }).click()
+    return crossingsPerSecond(path)
+  }
+
+  // The built-in kick is a low thump: well under 400 crossings a second.
+  expect(await exportIt()).toBeLessThan(400)
+
+  if (await page.getByRole('button', { name: 'Back to tracks' }).isVisible()) {
+    await page.getByRole('button', { name: 'Back to tracks' }).click()
+  }
+  await page.getByRole('button', { name: 'Drums settings' }).click()
+  await page
+    .getByLabel('Choose a sound file for Kick')
+    .setInputFiles({ name: 'Beep.wav', mimeType: 'audio/wav', buffer: toneWav() })
+  await expect(page.getByText('Beep', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  // A 1 kHz tone crosses zero about 2000 times a second.
+  const withSample = await exportIt()
+  expect(withSample).toBeGreaterThan(1500)
+  expect(withSample).toBeLessThan(2500)
+
+  await page.waitForTimeout(700) // autosave
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  expect(await exportIt()).toBeGreaterThan(1500)
 })

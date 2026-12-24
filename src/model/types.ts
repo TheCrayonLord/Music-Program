@@ -74,6 +74,13 @@ export interface SynthParams {
   thick?: boolean
 }
 
+/** Points at an imported audio file kept in the device's sample store. */
+export interface SampleRef {
+  id: string
+  /** Shown in the track settings; usually the file name. */
+  name: string
+}
+
 export interface Track {
   id: string
   name: string
@@ -95,6 +102,8 @@ export interface Track {
   tone?: number
   /** Drum tracks: level of each sound, 0 to 1. A sound that is not listed is at full level. */
   voiceLevels?: Partial<Record<DrumVoice, number>>
+  /** Drum tracks: sounds replaced by an imported audio file. */
+  samples?: Partial<Record<DrumVoice, SampleRef>>
 }
 
 export interface Note {

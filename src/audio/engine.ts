@@ -3,6 +3,7 @@ import { songPosition, songStartStep, stepSeconds, stepTriggers } from '../model
 import type { DrumVoice, Project } from '../model/types'
 import { buildRig } from './instruments'
 import type { Rig } from './instruments'
+import { ensureSamples } from './samples'
 
 export type PlayMode = 'pattern' | 'song'
 
@@ -128,6 +129,11 @@ export function createEngine(getProject: () => Project): Engine {
         if (mine === session) playing = false
         throw err
       }
+      // Imported sounds are normally in memory already; do not hold Play up for long if not.
+      await Promise.race([
+        ensureSamples(getProject()).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ])
       if (!playing || mine !== session) return
       ensureRig()
       const transport = Tone.getTransport()

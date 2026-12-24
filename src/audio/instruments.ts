@@ -2,6 +2,7 @@ import * as Tone from 'tone'
 import { audibleTrackIds } from '../model/project'
 import { stepSeconds } from '../model/timeline'
 import type { Trigger } from '../model/timeline'
+import { toneFilter } from '../model/types'
 import type { DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
 import { DRUM_KITS } from './presets'
 
@@ -18,6 +19,9 @@ export interface Rig {
 interface TrackNodes {
   key: string
   out: Tone.Gain
+  panner: Tone.Panner
+  toneLow: Tone.Filter
+  toneHigh: Tone.Filter
   reverbSend: Tone.Gain
   delaySend: Tone.Gain
   trigger(t: Trigger, time: number, stepSec: number): void
@@ -25,6 +29,8 @@ interface TrackNodes {
   releaseAll(): void
   dispose(): void
 }
+
+type VoiceNodes = Pick<TrackNodes, 'trigger' | 'setParams' | 'releaseAll' | 'dispose'>
 
 const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 const toDb = (gain: number) => 20 * Math.log10(Math.max(gain, 0.0001))
@@ -50,7 +56,7 @@ function impulseResponse(seconds: number): AudioBuffer {
   return buffer
 }
 
-function buildDrums(kit: DrumKit, out: Tone.Gain): Omit<TrackNodes, 'key' | 'out' | 'reverbSend' | 'delaySend'> {
+function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
   const k = DRUM_KITS[kit]
   const nodes: { dispose(): void }[] = []
   const keep = <T extends { dispose(): void }>(n: T): T => {
@@ -171,7 +177,7 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): Omit<TrackNodes, 'key' | 'out
 function buildSynth(
   params: SynthParams,
   out: Tone.Gain,
-): Omit<TrackNodes, 'key' | 'out' | 'reverbSend' | 'delaySend'> {
+): VoiceNodes {
   const filter = new Tone.Filter(params.cutoff, 'lowpass').connect(out)
   let current = params
   const make = () => {
@@ -244,7 +250,8 @@ export function buildRig(p: Project): Rig {
   const tracks = new Map<string, TrackNodes>()
   let first = true
 
-  const set = (param: Tone.Param<'gain'>, value: number) => {
+  // Loosely typed so it serves gains, pans and filter frequencies alike.
+  const set = (param: { value: unknown; rampTo(value: number, time: number): unknown }, value: number) => {
     if (first) param.value = value
     else param.rampTo(value, 0.02)
   }
@@ -254,18 +261,28 @@ export function buildRig(p: Project): Rig {
     const reverbSend = new Tone.Gain(0).connect(reverbLevel)
     const delaySend = new Tone.Gain(0).connect(delay)
     out.fan(reverbSend, delaySend)
+    // instrument → tone (low-pass, high-pass) → pan → volume
+    const input = new Tone.Gain(1)
+    const toneLow = new Tone.Filter(20000, 'lowpass')
+    const toneHigh = new Tone.Filter(20, 'highpass')
+    const panner = new Tone.Panner(0)
+    input.chain(toneLow, toneHigh, panner, out)
     const voice =
       track.kind === 'drums'
-        ? buildDrums(track.preset as DrumKit, out)
-        : buildSynth(track.params!, out)
+        ? buildDrums(track.preset as DrumKit, input)
+        : buildSynth(track.params!, input)
     return {
       key,
       out,
+      panner,
+      toneLow,
+      toneHigh,
       reverbSend,
       delaySend,
       ...voice,
       dispose() {
         voice.dispose()
+        for (const n of [input, toneLow, toneHigh, panner]) n.dispose()
         out.dispose()
         reverbSend.dispose()
         delaySend.dispose()
@@ -302,6 +319,10 @@ export function buildRig(p: Project): Rig {
         }
         if (track.params) nodes.setParams(track.params)
         set(nodes.out.gain, audible.has(track.id) ? track.volume ** 2 : 0)
+        const tone = toneFilter(track.tone ?? 0)
+        set(nodes.panner.pan, track.pan ?? 0)
+        set(nodes.toneLow.frequency, tone.lowpass)
+        set(nodes.toneHigh.frequency, tone.highpass)
         set(nodes.reverbSend.gain, track.reverbSend)
         set(nodes.delaySend.gain, track.delaySend)
       }

@@ -37,6 +37,10 @@ const WAVES: { value: Wave; label: string }[] = [
 
 const seconds = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(1)} s`)
 const percent = (v: number) => `${Math.round(v * 100)}%`
+const panText = (v: number) =>
+  v === 0 ? 'Centre' : `${v < 0 ? 'Left' : 'Right'} ${Math.round(Math.abs(v) * 100)}`
+const toneText = (v: number) =>
+  v === 0 ? 'Off' : `${v < 0 ? 'Darker' : 'Thinner'} ${Math.round(Math.abs(v) * 100)}`
 const hertz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`)
 
 function NameField({ track }: { track: Track }) {
@@ -210,6 +214,26 @@ export function TrackSettings() {
           ))}
         </>
       )}
+
+      <h3>Mix</h3>
+      <Knob
+        label="Pan"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={track.pan ?? 0}
+        format={panText}
+        onChange={(pan) => patch({ pan }, 'pan')}
+      />
+      <Knob
+        label="Tone"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={track.tone ?? 0}
+        format={toneText}
+        onChange={(tone) => patch({ tone }, 'tone')}
+      />
 
       <h3>Effects</h3>
       <Knob

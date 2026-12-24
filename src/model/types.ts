@@ -69,6 +69,13 @@ export interface Track {
   solo: boolean
   reverbSend: number
   delaySend: number
+  /** Left (-1) to right (1); absent means centre. */
+  pan?: number
+  /**
+   * One-knob filter: below 0 it removes highs (darker), above 0 it removes lows (thinner).
+   * -1 to 1; absent or 0 means off.
+   */
+  tone?: number
   /** Drum tracks: level of each sound, 0 to 1. A sound that is not listed is at full level. */
   voiceLevels?: Partial<Record<DrumVoice, number>>
 }
@@ -119,3 +126,12 @@ export type Part =
       levels: Partial<Record<DrumVoice, number[]>>
     }
   | { kind: 'synth'; notes: Omit<Note, 'id'>[] }
+
+/** The filter settings a tone value stands for, in Hz. Wide open at 0. */
+export function toneFilter(tone: number): { lowpass: number; highpass: number } {
+  const t = Number.isFinite(tone) ? Math.min(1, Math.max(-1, tone)) : 0
+  return {
+    lowpass: t < 0 ? 20000 * (200 / 20000) ** -t : 20000,
+    highpass: t > 0 ? 20 * (4000 / 20) ** t : 20,
+  }
+}

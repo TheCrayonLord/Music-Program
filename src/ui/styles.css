@@ -1276,3 +1276,8 @@ button.primary {
     width: 56px;
   }
 }
+
+/* Room for readings such as "Thinner 100". */
+.knob-value {
+  min-width: 78px;
+}

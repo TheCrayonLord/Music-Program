@@ -10,6 +10,7 @@ const h = vi.hoisted(() => {
       volume = { value: 0, rampTo: vi.fn() }
       frequency = { value: 0, rampTo: vi.fn() }
       delayTime = { value: 0, rampTo: vi.fn() }
+      pan = { value: 0, rampTo: vi.fn() }
       triggerAttackRelease = vi.fn()
       triggerRelease = vi.fn()
       releaseAll = vi.fn()
@@ -42,6 +43,7 @@ vi.mock('tone', () => ({
   Gain: h.node('Gain'),
   Filter: h.node('Filter'),
   Limiter: h.node('Limiter'),
+  Panner: h.node('Panner'),
   Convolver: h.node('Convolver'),
   FeedbackDelay: h.node('FeedbackDelay'),
   Distortion: h.node('Distortion'),
@@ -89,4 +91,21 @@ test('master volume scales the output, and follows later changes', async () => {
   expect(level()).toBeCloseTo(1.4 * 0.25)
   rig.sync(p)
   expect(level()).toBeCloseTo(1.4)
+})
+
+test('each track gets a panner and tone filters that follow the project', async () => {
+  const { updateTrack } = await import('../model/project')
+  h.made.Panner = []
+  h.made.Filter = []
+  const p = createProject()
+  const drums = p.tracks[0].id
+  const rig = buildRig(updateTrack(p, drums, { pan: -0.5, tone: -1 }))
+  expect(h.made.Panner).toHaveLength(2)
+  const pan = h.made.Panner[0].pan
+  expect(pan.value).toBe(-0.5)
+  const freqs = () => h.made.Filter.map((f: any) => f.frequency.rampTo.mock.calls.at(-1)?.[0] ?? f.frequency.value)
+  expect(freqs().some((f: number) => Math.abs(f - 200) < 1)).toBe(true)
+  rig.sync(updateTrack(p, drums, { pan: 0.25 }))
+  expect(pan.rampTo.mock.calls.at(-1)?.[0]).toBe(0.25)
+  expect(freqs().some((f: number) => Math.abs(f - 200) < 1)).toBe(false)
 })

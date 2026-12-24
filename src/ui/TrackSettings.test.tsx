@@ -154,3 +154,17 @@ test('synth tracks have no drum sound levels', async () => {
   await openSettings('Bass')
   expect(screen.queryByRole('slider', { name: /level$/ })).not.toBeInTheDocument()
 })
+
+// --- pan and tone ---
+
+test('Pan and Tone sliders change the track and say where they are', async () => {
+  const { track } = await openSettings('Bass')
+  const pan = screen.getByRole('slider', { name: 'Pan' })
+  expect(screen.getByText('Centre')).toBeInTheDocument()
+  fireEvent.change(pan, { target: { value: '-0.5' } })
+  expect(track().pan).toBe(-0.5)
+  expect(screen.getByText('Left 50')).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('slider', { name: 'Tone' }), { target: { value: '0.4' } })
+  expect(track().tone).toBe(0.4)
+  expect(screen.getByText('Thinner 40')).toBeInTheDocument()
+})

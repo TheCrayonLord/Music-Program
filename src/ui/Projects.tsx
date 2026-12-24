@@ -243,7 +243,7 @@ export function Projects() {
       return
     }
     if (!(await leaveCurrent())) return
-    const { project, samples } = backup
+    const { project, samples, missing } = backup
     try {
       for (const sample of samples) await saveSample(sample)
       await saveProject(project)
@@ -253,7 +253,12 @@ export function Projects() {
     }
     store.open(project)
     await refresh()
-    setStatus(`Restored "${project.name}" as a new project.`)
+    setStatus(
+      `Restored "${project.name}" as a new project.` +
+        (missing > 0
+          ? ` ${missing} sound${missing === 1 ? ' was' : 's were'} not in the file and could not be restored.`
+          : ''),
+    )
   }
 
   const shareReady = async () => {

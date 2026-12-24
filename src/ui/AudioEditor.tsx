@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import * as Tone from 'tone'
 import { canRecord, outputLatency, startTake, takeToWav } from '../audio/recorder'
 import type { LongTake } from '../audio/recorder'
 import { importSample, sampleBuffer, sampleUnavailable } from '../audio/samples'
 import { addClip, moveClip, removeClip, trimClip } from '../model/project'
-import { songStartStep } from '../model/timeline'
+import { songLengthSteps, songStartStep } from '../model/timeline'
 import type { AudioClip } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
 import { SampleEditor } from './SampleEditor'
@@ -42,10 +43,14 @@ export function AudioEditor() {
   const session = useRef<{ take: LongTake; startStep: number; musicAt: number | null } | null>(null)
   /** Goes up when the track is left, which ends anything in progress. */
   const visit = useRef(0)
+  /** True from the tap on Record until the microphone is granted. */
+  const asking = useRef(false)
+  const songSteps = useStore((s) => songLengthSteps(s.project))
 
   useEffect(
     () => () => {
       visit.current++
+      asking.current = false
       session.current?.take.cancel()
       session.current = null
       setBusy(null)
@@ -60,9 +65,10 @@ export function AudioEditor() {
     }
   }, [pos, engine])
 
-  const place = async (file: File, startStep: number, mine: number) => {
+  // Kept even if another track has been opened meanwhile: the work is done, and adding to a
+  // track that no longer exists does nothing.
+  const place = async (file: File, startStep: number) => {
     const sample = await importSample(file, { long: true })
-    if (visit.current !== mine) return
     store.edit((p) => addClip(p, trackId, sample, startStep))
   }
 
@@ -82,7 +88,7 @@ export function AudioEditor() {
       const audio = await current.take.stop()
       // What was played along to the song reaches the recording late by the speakers' delay.
       const lead = current.musicAt - current.take.startedAt + outputLatency()
-      await place(takeToWav(audio, lead), current.startStep, mine)
+      await place(takeToWav(audio, lead), current.startStep)
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't keep the take."
       if (message !== 'Recording cancelled' && visit.current === mine) setError(message)
@@ -102,17 +108,24 @@ export function AudioEditor() {
   const clips = [...(track.clips ?? [])].sort((a, b) => a.startStep - b.startStep)
 
   const record = async () => {
-    if (busy) return
+    if (busy || asking.current) return
+    asking.current = true
     setError('')
     stop()
     setBusy('take')
     const mine = visit.current
     try {
+      // The audio clock must be running before the recording is timed against it.
+      await Tone.start().catch(() => {})
       const take = await startTake()
-      if (visit.current !== mine) {
+      if (visit.current !== mine || !asking.current) {
+        // Left, or stopped, while the browser was still asking for the microphone.
         take.cancel()
+        if (visit.current === mine) setBusy(null)
         return
       }
+      asking.current = false
+      stop() // in case Play was pressed meanwhile: the take needs its own count-in
       const { project, ui } = store.getState()
       session.current = { take, startStep: songStartStep(project, ui.slot), musicAt: null }
       // The recorder may end the take itself, at its time limit.
@@ -127,7 +140,18 @@ export function AudioEditor() {
       if (visit.current !== mine) return
       setError(err instanceof Error ? err.message : "Couldn't record.")
       setBusy(null)
+    } finally {
+      asking.current = false
     }
+  }
+  const stopTake = (e: React.MouseEvent) => {
+    // The second tap of a double-tap on Record lands here; it is not a wish to stop.
+    if (e.detail > 1) return
+    if (asking.current) {
+      asking.current = false
+      setBusy(null)
+    }
+    stop()
   }
 
   const addFile = async (file: File) => {
@@ -137,7 +161,7 @@ export function AudioEditor() {
     const mine = visit.current
     const { project, ui } = store.getState()
     try {
-      await place(file, songStartStep(project, ui.slot), mine)
+      await place(file, songStartStep(project, ui.slot))
     } catch (err) {
       if (visit.current === mine) setError(err instanceof Error ? err.message : "Couldn't use that file.")
     } finally {
@@ -155,7 +179,7 @@ export function AudioEditor() {
       <div className="audio-tools">
         {canRecord() &&
           (busy === 'take' ? (
-            <button className="record-stop" aria-label="Stop recording" onClick={stop}>
+            <button className="record-stop" aria-label="Stop recording" onClick={stopTake}>
               ■ Stop
             </button>
           ) : (
@@ -203,6 +227,7 @@ export function AudioEditor() {
                   <span className="clip-place">
                     Starts at {placeText(clip.startStep)}
                     {lengthText(clip)}
+                    {clip.startStep >= songSteps && <em> — after the end of the song, so not heard</em>}
                     {sampleUnavailable(clip.sample.id) && <em> — not on this device</em>}
                   </span>
                 </div>

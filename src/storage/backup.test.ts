@@ -155,3 +155,18 @@ test('junk in the samples list is ignored without losing the project', async () 
   // Only samples the project actually uses are kept.
   expect(back.samples).toHaveLength(1)
 })
+
+test('a long take in a backup comes back on restore, and missing sounds are counted', async () => {
+  const { addClip, addTrack, createProject } = await import('../model/project')
+  let p = addTrack(createProject(), 'audio', 'audio')
+  p = addClip(p, p.tracks[2].id, { id: 'long', name: 'Vocal' }, 0)
+  p = addClip(p, p.tracks[2].id, { id: 'gone', name: 'Lost' }, 16)
+  // Five megabytes: far beyond a drum sound, well within a take.
+  const bytes = new Uint8Array(5_000_000).fill(7).buffer
+  const text = await projectToFile(p, [{ id: 'long', name: 'Vocal', type: 'audio/wav', bytes }]).text()
+  const back = backupFromText(text)!
+  expect(back.samples).toHaveLength(1)
+  expect(back.samples[0].bytes.byteLength).toBe(5_000_000)
+  expect(back.project.tracks[2].clips).toHaveLength(1)
+  expect(back.missing).toBe(1)
+})

@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   takeToWav: vi.fn(),
   importSample: vi.fn(),
 }))
+vi.mock('tone', () => ({ start: vi.fn(async () => {}) }))
 vi.mock('../audio/recorder', () => ({
   canRecord: h.canRecord,
   startTake: h.startTake,
@@ -185,4 +186,53 @@ test('without a microphone there is still Add an audio file', async () => {
   await openAudio()
   expect(screen.queryByRole('button', { name: 'Record a take' })).not.toBeInTheDocument()
   expect(screen.getByLabelText('Add an audio file')).toBeInTheDocument()
+})
+
+test('a take still being saved is kept when another track is opened meanwhile', async () => {
+  const { take } = fakeTake()
+  h.startTake.mockResolvedValue(take)
+  let saved!: (ref: { id: string; name: string }) => void
+  h.importSample.mockReturnValue(new Promise((r) => (saved = r)))
+  const { user, store, engine, emitStep, clips } = await openAudio()
+  await user.click(screen.getByRole('button', { name: 'Record a take' }))
+  const stop = await screen.findByRole('button', { name: 'Stop recording' })
+  engine.startTime.mockReturnValue(12)
+  act(() => emitStep({ index: 0, patternId: store.getState().project.patterns[0].id, step: 0 }))
+  await user.click(stop)
+  await waitFor(() => expect(h.importSample).toHaveBeenCalled())
+  await user.click(screen.getByRole('button', { name: 'Edit Drums' }))
+  await act(async () => saved({ id: 'kept', name: 'Take' }))
+  expect(clips()).toHaveLength(1)
+})
+
+test('Stop while the browser is still asking for the microphone cancels the take', async () => {
+  const { take } = fakeTake()
+  let allow!: (t: typeof take) => void
+  h.startTake.mockReturnValue(new Promise((r) => (allow = r)))
+  const { user, engine } = await openAudio()
+  await user.click(screen.getByRole('button', { name: 'Record a take' }))
+  const stop = await screen.findByRole('button', { name: 'Stop recording' })
+  await user.click(stop)
+  await act(async () => allow(take))
+  expect(take.cancel).toHaveBeenCalled()
+  expect(engine.play).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Record a take' })).toBeEnabled()
+})
+
+test('two quick taps on Record start one take', async () => {
+  const { take } = fakeTake()
+  h.startTake.mockResolvedValue(take)
+  await openAudio()
+  const button = screen.getByRole('button', { name: 'Record a take' })
+  fireEvent.click(button, { detail: 1 })
+  // The second tap of a double-tap, on whatever now sits under the finger.
+  fireEvent.click(screen.getByRole('button', { name: /Record a take|Stop recording/ }), { detail: 2 })
+  await screen.findByRole('button', { name: 'Stop recording' })
+  expect(h.startTake).toHaveBeenCalledTimes(1)
+})
+
+test('a clip placed after the end of the song says so', async () => {
+  const base = audioProject() // two 16-step blocks: the song is 32 steps long
+  await openAudio(addClip(base, base.tracks[2].id, { id: 's', name: 'Vocal' }, 32))
+  expect(screen.getByText(/after the end of the song/)).toBeInTheDocument()
 })

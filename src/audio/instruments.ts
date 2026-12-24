@@ -197,6 +197,8 @@ function buildDrums(kit: DrumKit, out: Tone.Gain): VoiceNodes {
         const source = new Tone.ToneBufferSource({
           url: region.buffer,
           context: bus.context,
+          // A sound cut short ends with a tiny fade, not a click.
+          fadeOut: region.duration === undefined ? 0 : 0.005,
         }).connect(bus)
         // One sound at a time per drum, like the built-in ones: a new hit ends the last.
         silence(t.voice, at)

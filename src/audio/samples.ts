@@ -32,7 +32,11 @@ export function sampleBuffer(id: string): AudioBuffer | undefined {
 export function cacheSample(id: string, buffer: AudioBuffer): void {
   cache.set(id, buffer)
   reversed.delete(id)
+  peaks.delete(id)
 }
+
+/** Pictures of sounds already worked out, by sample id and number of slices. */
+const peaks = new Map<string, { count: number; values: number[] }>()
 
 /** Backwards copies of sounds that are played reversed, made when first needed. */
 const reversed = new Map<string, AudioBuffer>()
@@ -81,19 +85,24 @@ export function sampleRegion(
 export function samplePeaks(id: string, count: number): number[] | undefined {
   const buffer = cache.get(id)
   if (!buffer) return undefined
+  const known = peaks.get(id)
+  if (known && known.count === count) return known.values
   const data = buffer.getChannelData(0)
   const size = data.length / count
-  return Array.from({ length: count }, (_, slice) => {
+  const values = Array.from({ length: count }, (_, slice) => {
     let peak = 0
     const to = Math.min(data.length, Math.floor((slice + 1) * size))
     for (let i = Math.floor(slice * size); i < to; i++) peak = Math.max(peak, Math.abs(data[i]))
     return peak
   })
+  peaks.set(id, { count, values })
+  return values
 }
 
 export function clearSampleCache(): void {
   cache.clear()
   reversed.clear()
+  peaks.clear()
   loading.clear()
   failed.clear()
 }

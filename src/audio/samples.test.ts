@@ -162,3 +162,15 @@ test('a long recording or backing track may be far larger than a drum sound, wit
   await expect(importSample(file('Epic.wav', 1000), { long: true })).rejects.toThrow(/longer than 5 minutes/)
   await expect(importSample(file('Huge.wav', 50_000_000), { long: true })).rejects.toThrow(/under 40 MB/)
 })
+
+test('the picture of a sound is worked out once, not on every look', () => {
+  const buffer = ramp()
+  const read = vi.spyOn(buffer, 'getChannelData')
+  cacheSample('p', buffer)
+  const first = samplePeaks('p', 4)
+  expect(samplePeaks('p', 4)).toBe(first)
+  expect(read).toHaveBeenCalledTimes(1)
+  // New audio under the same id is looked at afresh.
+  cacheSample('p', ramp())
+  expect(samplePeaks('p', 4)).not.toBe(first)
+})

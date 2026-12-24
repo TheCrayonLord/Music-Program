@@ -4,11 +4,14 @@ import type { StoredSample } from './samples'
 
 const FORMAT = 'beat-maker'
 /** Far larger than any real project; stops a wrong file from being read into memory. */
-export const MAX_BACKUP_BYTES = 60_000_000
+export const MAX_BACKUP_BYTES = 64_000_000
 /** The most imported audio one backup may carry; as base64 it stays under MAX_BACKUP_BYTES. */
-export const MAX_BACKUP_SAMPLE_BYTES = 40_000_000
-/** Per sample, as stored in the file (base64 is a third larger than the audio). */
-const MAX_SAMPLE_CHARS = 4_200_000
+export const MAX_BACKUP_SAMPLE_BYTES = 45_000_000
+/**
+ * Per sample, as stored in the file (base64 is a third larger than the audio). Large enough
+ * for the longest take or audio file an audio track accepts.
+ */
+const MAX_SAMPLE_CHARS = 54_000_000
 
 function toBase64(bytes: ArrayBuffer): string {
   const view = new Uint8Array(bytes)
@@ -51,6 +54,8 @@ export interface Backup {
   project: Project
   /** Audio to store before opening the project, already under the ids the project uses. */
   samples: StoredSample[]
+  /** How many sounds the project used whose audio was not in the file. */
+  missing: number
 }
 
 /**
@@ -92,7 +97,7 @@ export function backupFromText(text: string): Backup | null {
 
   const project = sanitizeProject(candidate, ids)
   // Belt and braces: whatever comes out must be loadable again.
-  return isProject(project) ? { project, samples } : null
+  return isProject(project) ? { project, samples, missing: wanted.size - ids.size } : null
 }
 
 /** The project in a backup file, without its sample audio. */

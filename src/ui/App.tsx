@@ -6,6 +6,7 @@ import { CONFLICT_MESSAGE } from '../storage/db'
 import type { Store } from '../state/store'
 import { Arrangement } from './Arrangement'
 import { DialogHost } from './dialogs'
+import { CurveEditor } from './CurveEditor'
 import { DrumEditor } from './DrumEditor'
 import { PianoRoll } from './PianoRoll'
 import { PlaybackContext } from './playback'
@@ -62,6 +63,7 @@ function Shell({ store }: { store: Store }) {
             <h2>{track.name}</h2>
           </div>
           {track.kind === 'drums' ? <DrumEditor /> : <PianoRoll />}
+          <CurveEditor />
         </section>
         {screen === 'settings' && (
           <section className="pane settings" aria-label={`${track.name} settings`}>

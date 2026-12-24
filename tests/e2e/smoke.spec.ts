@@ -250,3 +250,33 @@ test('a drum can be recorded with the microphone and is then used in the kit', a
   await expect(page.getByRole('button', { name: 'Use the built-in Kick' })).toBeVisible()
   await context.close()
 })
+
+test('a volume curve drawn under the editor is heard in the export', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
+  // A hi-hat on every other step, so there is sound from start to end.
+  for (let step = 1; step <= 16; step += 2) {
+    await page.getByRole('button', { name: `Hat step ${step}`, exact: true }).click()
+  }
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('Volume')
+  await page.getByRole('button', { name: 'Fall' }).click()
+  await expect(page.getByRole('img', { name: 'Volume curve for Drums' })).toBeVisible()
+
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export WAV' }).click(),
+  ])
+  const path = await download.path()
+  const bytes = readFileSync(path)
+  const view = new DataView(bytes.buffer, bytes.byteOffset + 44)
+  const samples = Array.from({ length: (bytes.length - 44) >> 1 }, (_, i) => view.getInt16(i * 2, true))
+  const loudness = (from: number, to: number) => {
+    let sum = 0
+    for (let i = Math.floor(from * 88200); i < Math.floor(to * 88200); i++) sum += samples[i] ** 2
+    return Math.sqrt(sum / ((to - from) * 88200))
+  }
+  // The pattern lasts two seconds: loud at the start, nearly gone by the end.
+  expect(loudness(0, 0.4)).toBeGreaterThan(loudness(1.5, 1.9) * 5)
+})

@@ -331,3 +331,12 @@ test('leaving while the browser is still asking for the microphone cancels the t
   expect(take.cancel).toHaveBeenCalled()
   expect(store.getState().project.tracks[0].samples).toBeUndefined()
 })
+
+test('the EQ knobs boost or cut the lows, mids and highs in decibels', async () => {
+  const { track } = await openSettings('Bass')
+  fireEvent.change(screen.getByRole('slider', { name: 'EQ low' }), { target: { value: '6' } })
+  fireEvent.change(screen.getByRole('slider', { name: 'EQ high' }), { target: { value: '-3' } })
+  expect(track().eq).toEqual({ low: 6, mid: 0, high: -3 })
+  expect(screen.getByText('+6 dB', { selector: 'output' })).toBeInTheDocument()
+  expect(screen.getByText('−3 dB', { selector: 'output' })).toBeInTheDocument()
+})

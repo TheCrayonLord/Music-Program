@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
   const rig = {
     trigger: vi.fn(),
     beat: vi.fn(),
+    automate: vi.fn(),
     sync: vi.fn(),
     releaseAll: vi.fn(),
     dispose: vi.fn(),
@@ -325,4 +326,21 @@ test('nearestStep allows for swing: a tap on the late off-beat belongs to it', a
   h.state.cb!(10.125) // step 1 really sounds at 10.2
   h.state.now = 10.2
   expect(e.nearestStep()).toMatchObject({ step: 1 })
+})
+
+test('every step hands the pattern\'s curves to the rig, on the unswung grid', async () => {
+  const { drawCurve } = await import('../model/curves')
+  let p = { ...setBpm(createProject(), 120), swing: 0.5 }
+  p = drawCurve(p, p.patterns[0].id, p.tracks[1].id, 'volume', { step: 0, value: 0 }, { step: 15, value: 1 })
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  h.rig.automate.mockClear()
+  h.state.cb!(10)
+  h.state.cb!(10.125)
+  expect(h.rig.automate).toHaveBeenCalledTimes(2)
+  const [points, time, stepSec] = h.rig.automate.mock.calls[1]
+  expect(points[0]).toMatchObject({ trackId: p.tracks[1].id, target: 'volume' })
+  expect(points[0].value).toBeCloseTo(1 / 15)
+  expect(time).toBe(10.125)
+  expect(stepSec).toBeCloseTo(0.125)
 })

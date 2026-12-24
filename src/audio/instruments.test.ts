@@ -14,9 +14,22 @@ const h = vi.hoisted(() => {
         linearRampToValueAtTime: vi.fn(),
       }
       volume = { value: 0, rampTo: vi.fn() }
-      frequency = { value: 0, rampTo: vi.fn() }
+      frequency = {
+        value: 0,
+        rampTo: vi.fn(),
+        cancelScheduledValues: vi.fn(),
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      }
       delayTime = { value: 0, rampTo: vi.fn() }
-      pan = { value: 0, rampTo: vi.fn() }
+      pan = {
+        value: 0,
+        rampTo: vi.fn(),
+        cancelScheduledValues: vi.fn(),
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+      }
       triggerAttackRelease = vi.fn()
       start = vi.fn()
       stop = vi.fn()
@@ -261,4 +274,80 @@ test('on each beat a track with pump ducks and swells back; other tracks are lef
   ducked[0].gain.setValueAtTime.mockClear()
   rig.beat(3, 0.125)
   expect(ducked[0].gain.setValueAtTime).not.toHaveBeenCalled()
+})
+
+test('each track has a three-band EQ that follows the project', async () => {
+  const { setEq } = await import('../model/project')
+  h.made.Filter = []
+  const base = createProject()
+  const p = setEq(setEq(base, base.tracks[0].id, 'low', 6), base.tracks[0].id, 'high', -3)
+  const rig = buildRig(p)
+  const bands = h.made.Filter.filter((f: any) =>
+    ['lowshelf', 'peaking', 'highshelf'].includes(f.args[0]?.type),
+  )
+  // Two tracks, three bands each.
+  expect(bands.map((f: any) => f.args[0].type).slice(0, 3)).toEqual(['lowshelf', 'peaking', 'highshelf'])
+  expect(bands).toHaveLength(6)
+  expect(bands.slice(0, 3).map((f: any) => f.gain.value)).toEqual([6, 0, -3])
+  rig.sync(setEq(p, base.tracks[0].id, 'mid', 4))
+  expect(bands[1].gain.rampTo).toHaveBeenLastCalledWith(4, expect.any(Number))
+})
+
+test('a volume curve glides a gain of its own from each step to the next', () => {
+  h.made.Gain = []
+  const p = createProject()
+  const bass = p.tracks[1].id
+  const rig = buildRig(p)
+  rig.automate([{ trackId: bass, target: 'volume', value: 0.5, next: 0.75 }], 2, 0.125)
+  const moved = h.made.Gain.filter((g: any) => g.gain.linearRampToValueAtTime.mock.calls.length > 0)
+  expect(moved).toHaveLength(1)
+  const gain = moved[0].gain
+  // The first step of a curve starts on its value at once (squared, like the volume slider)...
+  expect(gain.setValueAtTime).toHaveBeenCalledWith(0.25, 2)
+  expect(gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.5625, 2.125)
+  // ...and later steps reach theirs quickly but without a click.
+  gain.setValueAtTime.mockClear()
+  rig.automate([{ trackId: bass, target: 'volume', value: 0.2, next: 0.2 }], 2.125, 0.125)
+  expect(gain.setValueAtTime).not.toHaveBeenCalled()
+  const [value, at] = gain.linearRampToValueAtTime.mock.calls.at(-2)!
+  expect(value).toBeCloseTo(0.04)
+  expect(at).toBeGreaterThan(2.125)
+  expect(at).toBeLessThan(2.14)
+})
+
+test('tone and pan curves take over the knob, and hand back when the curve ends or on Stop', async () => {
+  const { updateTrack } = await import('../model/project')
+  h.made.Panner = []
+  h.made.Filter = []
+  const base = createProject()
+  const bass = base.tracks[1].id
+  const p = updateTrack(base, bass, { pan: 0.3 })
+  const rig = buildRig(p)
+  const panner = h.made.Panner[1]
+  const lowpass = h.made.Filter.filter((f: any) => f.args[0]?.type === 'lowpass' && f.args[0]?.Q)[1]
+  rig.automate(
+    [
+      { trackId: bass, target: 'pan', value: -1, next: -0.5 },
+      { trackId: bass, target: 'tone', value: -1, next: 0 },
+    ],
+    1,
+    0.125,
+  )
+  expect(panner.pan.setValueAtTime).toHaveBeenCalledWith(-1, 1)
+  expect(panner.pan.linearRampToValueAtTime).toHaveBeenLastCalledWith(-0.5, 1.125)
+  expect(lowpass.frequency.setValueAtTime).toHaveBeenCalledWith(200, 1)
+  expect(lowpass.frequency.exponentialRampToValueAtTime).toHaveBeenLastCalledWith(20000, 1.125)
+
+  // While a curve is in charge, an unrelated edit must not yank the setting back.
+  panner.pan.rampTo.mockClear()
+  rig.sync(updateTrack(p, bass, { volume: 0.5 }))
+  expect(panner.pan.rampTo).not.toHaveBeenCalled()
+
+  // The next pattern has no pan curve: back to the knob.
+  rig.automate([], 1.125, 0.125)
+  expect(panner.pan.linearRampToValueAtTime.mock.calls.at(-1)![0]).toBe(0.3)
+
+  rig.automate([{ trackId: bass, target: 'pan', value: 1, next: 1 }], 1.25, 0.125)
+  rig.releaseAll()
+  expect(panner.pan.rampTo).toHaveBeenLastCalledWith(0.3, expect.any(Number))
 })

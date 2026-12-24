@@ -1,9 +1,10 @@
 import * as Tone from 'tone'
 import { audibleTrackIds } from '../model/project'
 import { stepSeconds } from '../model/timeline'
+import type { Automation } from '../model/curves'
 import type { Trigger } from '../model/timeline'
 import { toneFilter } from '../model/types'
-import type { DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
+import type { CurveTarget, DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
 import { DRUM_KITS } from './presets'
 import { sampleBuffer } from './samples'
 
@@ -12,6 +13,11 @@ export interface Rig {
   trigger(t: Trigger, time: number, stepSec: number): void
   /** Called at the start of every beat, for effects that move in time with the song. */
   beat(time: number, stepSec: number): void
+  /**
+   * Called on every step with the curves of the pattern being played: each setting glides
+   * from its value on this step to its value on the next.
+   */
+  automate(points: Automation[], time: number, stepSec: number): void
   /** Make the audio graph match the project: tracks, volumes, sends, sound settings. */
   sync(p: Project): void
   /** Silence every held note. */
@@ -26,6 +32,11 @@ interface TrackNodes {
   /** Ducked on each beat by the pump effect; 1 otherwise. */
   pumpGain: Tone.Gain
   pump: number
+  /** Scaled by a volume curve; 1 otherwise. */
+  curveGain: Tone.Gain
+  /** The pan and tone knobs, which a curve hands back to when it ends. */
+  base: { pan: number; tone: number }
+  eq: [Tone.Filter, Tone.Filter, Tone.Filter]
   toneLow: Tone.Filter
   toneHigh: Tone.Filter
   reverbSend: Tone.Gain
@@ -346,7 +357,31 @@ export function buildRig(p: Project): Rig {
     wet: 1,
   }).connect(master)
   const tracks = new Map<string, TrackNodes>()
+  /** "trackId:target" of every setting a curve moved on the last step. */
+  let automated = new Set<string>()
   let first = true
+
+  type Ramped = {
+    cancelScheduledValues(time: number): unknown
+    setValueAtTime(value: number, time: number): unknown
+    linearRampToValueAtTime(value: number, time: number): unknown
+    exponentialRampToValueAtTime?(value: number, time: number): unknown
+    rampTo(value: number, time: number): unknown
+  }
+  /** The audio settings one curve moves, with the value each should have for a curve value. */
+  const curveParams = (
+    nodes: TrackNodes,
+    target: CurveTarget,
+  ): { param: Ramped; of: (v: number) => number; exp?: boolean }[] => {
+    if (target === 'volume') return [{ param: nodes.curveGain.gain, of: (v) => v ** 2 }]
+    if (target === 'pan') return [{ param: nodes.panner.pan, of: (v) => v }]
+    return [
+      { param: nodes.toneLow.frequency, of: (v) => toneFilter(v).lowpass, exp: true },
+      { param: nodes.toneHigh.frequency, of: (v) => toneFilter(v).highpass, exp: true },
+    ]
+  }
+  const baseOf = (nodes: TrackNodes, target: CurveTarget) =>
+    target === 'volume' ? 1 : nodes.base[target]
 
   // Loosely typed so it serves gains, pans and filter frequencies alike.
   const set = (param: { value: unknown; rampTo(value: number, time: number): unknown }, value: number) => {
@@ -366,7 +401,13 @@ export function buildRig(p: Project): Rig {
     const toneHigh = new Tone.Filter({ frequency: 10, type: 'highpass', Q: 0.707 })
     const panner = new Tone.Panner(0)
     const pumpGain = new Tone.Gain(1)
-    input.chain(toneLow, toneHigh, pumpGain, panner, out)
+    const curveGain = new Tone.Gain(1)
+    const eq: TrackNodes['eq'] = [
+      new Tone.Filter({ type: 'lowshelf', frequency: 200 }),
+      new Tone.Filter({ type: 'peaking', frequency: 1000, Q: 0.7 }),
+      new Tone.Filter({ type: 'highshelf', frequency: 4000 }),
+    ]
+    input.chain(...eq, toneLow, toneHigh, pumpGain, curveGain, panner, out)
     const voice =
       track.kind === 'drums'
         ? buildDrums(track.preset as DrumKit, input)
@@ -377,6 +418,9 @@ export function buildRig(p: Project): Rig {
       panner,
       pumpGain,
       pump: 0,
+      curveGain,
+      base: { pan: 0, tone: 0 },
+      eq,
       toneLow,
       toneHigh,
       reverbSend,
@@ -384,7 +428,7 @@ export function buildRig(p: Project): Rig {
       ...voice,
       dispose() {
         voice.dispose()
-        for (const n of [input, toneLow, toneHigh, pumpGain, panner]) n.dispose()
+        for (const n of [input, ...eq, toneLow, toneHigh, pumpGain, curveGain, panner]) n.dispose()
         out.dispose()
         reverbSend.dispose()
         delaySend.dispose()
@@ -410,6 +454,39 @@ export function buildRig(p: Project): Rig {
         gain.setValueAtTime(1 - nodes.pump * 0.9, time)
         gain.linearRampToValueAtTime(1, time + stepSec * 3.2)
       }
+    },
+    automate(points, time, stepSec) {
+      const now = new Set<string>()
+      for (const point of points) {
+        const nodes = tracks.get(point.trackId)
+        if (!nodes) continue
+        const key = `${point.trackId}:${point.target}`
+        now.add(key)
+        for (const { param, of, exp } of curveParams(nodes, point.target)) {
+          // Drop anything left over from a change of tempo, but keep the glide that ends here.
+          param.cancelScheduledValues(time + 0.0001)
+          if (automated.has(key)) param.linearRampToValueAtTime(of(point.value), time + 0.008)
+          else param.setValueAtTime(of(point.value), time)
+          if (exp && param.exponentialRampToValueAtTime) {
+            param.exponentialRampToValueAtTime(of(point.next), time + stepSec)
+          } else {
+            param.linearRampToValueAtTime(of(point.next), time + stepSec)
+          }
+        }
+      }
+      // A curve that has ended (the song moved to a pattern without it) hands back to the knob.
+      for (const key of automated) {
+        if (now.has(key)) continue
+        const at = key.lastIndexOf(':')
+        const nodes = tracks.get(key.slice(0, at))
+        const target = key.slice(at + 1) as CurveTarget
+        if (!nodes) continue
+        for (const { param, of } of curveParams(nodes, target)) {
+          param.cancelScheduledValues(time + 0.0001)
+          param.linearRampToValueAtTime(of(baseOf(nodes, target)), time + 0.02)
+        }
+      }
+      automated = now
     },
     sync(project) {
       // Squared, like track volume, so the slider feels even from quiet to loud.
@@ -440,10 +517,21 @@ export function buildRig(p: Project): Rig {
           nodes.pumpGain.gain.rampTo(1, 0.02)
         }
         nodes.pump = pump
-        const tone = toneFilter(track.tone ?? 0)
-        set(nodes.panner.pan, Math.min(1, Math.max(-1, track.pan ?? 0)))
-        set(nodes.toneLow.frequency, tone.lowpass)
-        set(nodes.toneHigh.frequency, tone.highpass)
+        nodes.base = {
+          pan: Math.min(1, Math.max(-1, track.pan ?? 0)),
+          tone: track.tone ?? 0,
+        }
+        // A setting that a curve is moving right now is left to the curve.
+        if (!automated.has(`${track.id}:pan`)) set(nodes.panner.pan, nodes.base.pan)
+        if (!automated.has(`${track.id}:tone`)) {
+          const tone = toneFilter(nodes.base.tone)
+          set(nodes.toneLow.frequency, tone.lowpass)
+          set(nodes.toneHigh.frequency, tone.highpass)
+        }
+        const eq = track.eq ?? { low: 0, mid: 0, high: 0 }
+        set(nodes.eq[0].gain, eq.low)
+        set(nodes.eq[1].gain, eq.mid)
+        set(nodes.eq[2].gain, eq.high)
         set(nodes.reverbSend.gain, track.reverbSend)
         set(nodes.delaySend.gain, track.delaySend)
       }
@@ -461,6 +549,18 @@ export function buildRig(p: Project): Rig {
     },
     releaseAll() {
       for (const nodes of tracks.values()) nodes.releaseAll()
+      // Stopped: every setting a curve was moving goes back to its knob.
+      for (const key of automated) {
+        const at = key.lastIndexOf(':')
+        const nodes = tracks.get(key.slice(0, at))
+        const target = key.slice(at + 1) as CurveTarget
+        if (!nodes) continue
+        for (const { param, of } of curveParams(nodes, target)) {
+          param.cancelScheduledValues(0)
+          param.rampTo(of(baseOf(nodes, target)), 0.02)
+        }
+      }
+      automated = new Set()
     },
     dispose() {
       for (const nodes of tracks.values()) nodes.dispose()

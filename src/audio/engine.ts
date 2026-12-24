@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { automationAt } from '../model/curves'
 import { songPosition, songStartStep, stepSeconds, stepTriggers } from '../model/timeline'
 import type { DrumVoice, Project } from '../model/types'
 import { buildRig } from './instruments'
@@ -61,6 +62,8 @@ export function fireStep(p: Project, rig: Rig, pos: StepPosition, time: number):
   const stepSec = stepSeconds(p.bpm)
   const at = time + (pos.step % 2 === 1 ? p.swing * stepSec : 0)
   if (pos.step % 4 === 0) rig.beat(time, stepSec)
+  // Curves run on the plain grid: swing moves notes, not the sweep of a filter.
+  rig.automate(automationAt(p, pos.patternId, pos.step), time, stepSec)
   for (const trigger of stepTriggers(p, pos.patternId, pos.step)) {
     rig.trigger(trigger, at, stepSec)
   }

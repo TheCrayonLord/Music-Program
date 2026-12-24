@@ -87,6 +87,21 @@ export interface InstrumentSample extends SampleRef {
   root: number
 }
 
+export const EQ_BANDS = ['low', 'mid', 'high'] as const
+export type EqBand = (typeof EQ_BANDS)[number]
+export type Eq = Record<EqBand, number>
+export const EQ_MAX_DB = 12
+
+/** What a drawn curve can move over the course of a pattern. */
+export const CURVE_TARGETS = ['volume', 'tone', 'pan'] as const
+export type CurveTarget = (typeof CURVE_TARGETS)[number]
+/** Volume curves scale the track's own volume; tone and pan curves take the knob's place. */
+export const CURVE_RANGE: Record<CurveTarget, { min: number; max: number }> = {
+  volume: { min: 0, max: 1 },
+  tone: { min: -1, max: 1 },
+  pan: { min: -1, max: 1 },
+}
+
 export interface Track {
   id: string
   name: string
@@ -111,6 +126,8 @@ export interface Track {
    * 0 to 1; absent or 0 means off.
    */
   pump?: number
+  /** Three-band EQ in decibels, each -12 to 12. Absent means flat. */
+  eq?: Eq
   /** Drum tracks: level of each sound, 0 to 1. A sound that is not listed is at full level. */
   voiceLevels?: Partial<Record<DrumVoice, number>>
   /** Drum tracks: sounds replaced by an imported audio file. */
@@ -140,6 +157,11 @@ export interface Pattern {
   hitLevels?: Record<string, Partial<Record<DrumVoice, number[]>>>
   /** By track id. */
   notes: Record<string, Note[]>
+  /**
+   * By track id: curves drawn for this pattern, one value per step (MAX_STEPS entries). The
+   * setting glides from each step's value to the next.
+   */
+  curves?: Record<string, Partial<Record<CurveTarget, number[]>>>
 }
 
 export interface Project {

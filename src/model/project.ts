@@ -2,6 +2,10 @@ import { isKey } from './scale'
 import {
   BPM_MAX,
   BPM_MIN,
+  CURVE_RANGE,
+  CURVE_TARGETS,
+  EQ_BANDS,
+  EQ_MAX_DB,
   ATTACK_MAX,
   ATTACK_MIN,
   CUTOFF_MAX,
@@ -18,6 +22,8 @@ import {
   SYNTH_PRESET_LIST,
 } from './types'
 import type {
+  CurveTarget,
+  EqBand,
   DrumKit,
   DrumVoice,
   Note,
@@ -165,6 +171,7 @@ function isTrack(v: unknown): boolean {
     (v.pan === undefined || isNum(v.pan)) &&
     (v.tone === undefined || isNum(v.tone)) &&
     (v.pump === undefined || isNum(v.pump)) &&
+    (v.eq === undefined || (isRecord(v.eq) && EQ_BANDS.every((b) => isNum((v.eq as Record<string, unknown>)[b])))) &&
     (v.voiceLevels === undefined ||
       (isRecord(v.voiceLevels) && Object.values(v.voiceLevels).every(isNum))) &&
     (v.samples === undefined ||
@@ -211,6 +218,21 @@ function isPattern(v: unknown): boolean {
           ),
       ))
   if (!levelsOk) return false
+  const curvesOk =
+    v.curves === undefined ||
+    (isRecord(v.curves) &&
+      Object.values(v.curves).every(
+        (byTarget) =>
+          isRecord(byTarget) &&
+          Object.entries(byTarget).every(
+            ([target, values]) =>
+              (CURVE_TARGETS as readonly string[]).includes(target) &&
+              Array.isArray(values) &&
+              values.length === MAX_STEPS &&
+              values.every(isNum),
+          ),
+      ))
+  if (!curvesOk) return false
   const notesOk = Object.values(v.notes).every(
     (notes) => Array.isArray(notes) && notes.every(isNote),
   )
@@ -289,6 +311,15 @@ export function sanitizeProject(
     ...(t.pan ? { pan: clamp(t.pan, -1, 1) } : {}),
     ...(t.tone ? { tone: clamp(t.tone, -1, 1) } : {}),
     ...(t.pump ? { pump: clamp(t.pump, 0, 1) } : {}),
+    ...(t.eq && EQ_BANDS.some((b) => t.eq![b] !== 0)
+      ? {
+          eq: {
+            low: clamp(t.eq.low, -EQ_MAX_DB, EQ_MAX_DB),
+            mid: clamp(t.eq.mid, -EQ_MAX_DB, EQ_MAX_DB),
+            high: clamp(t.eq.high, -EQ_MAX_DB, EQ_MAX_DB),
+          },
+        }
+      : {}),
     ...(t.kind === 'drums' && t.voiceLevels
       ? {
           voiceLevels: Object.fromEntries(
@@ -322,6 +353,19 @@ export function sanitizeProject(
     }
     for (const t of p.tracks) {
       const id = trackIds.get(t.id)!
+      const curves = own(pat.curves, t.id)
+      if (curves) {
+        const kept: Partial<Record<CurveTarget, number[]>> = {}
+        for (const target of CURVE_TARGETS) {
+          const values = own(curves as Record<string, number[]>, target)
+          if (!values) continue
+          const { min, max } = CURVE_RANGE[target]
+          kept[target] = Array.from({ length: MAX_STEPS }, (_, i) =>
+            Number.isFinite(values[i]) ? clamp(values[i], min, max) : target === 'volume' ? 1 : 0,
+          )
+        }
+        if (Object.keys(kept).length) (next.curves ??= {})[id] = kept
+      }
       if (t.kind === 'drums') {
         const hits = own(pat.drumHits, t.id)
         const levels = own(pat.hitLevels, t.id)
@@ -540,7 +584,7 @@ export function removeTrack(p: Project, trackId: string): Project {
     patterns: p.patterns.map((pat) => {
       const { [trackId]: _hits, ...drumHits } = pat.drumHits
       const { [trackId]: _notes, ...notes } = pat.notes
-      return withoutLevels({ ...pat, drumHits, notes }, trackId)
+      return withoutCurves(withoutLevels({ ...pat, drumHits, notes }, trackId), trackId)
     }),
   }
 }
@@ -599,6 +643,27 @@ export function updateTrack(
     else next[key] = cleaned
   }
   if (sameShallow(next, track)) return p
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? next : t)) }
+}
+
+function withoutCurves(pat: Pattern, trackId: string): Pattern {
+  if (!pat.curves || !(trackId in pat.curves)) return pat
+  const { [trackId]: _gone, ...curves } = pat.curves
+  const next: Pattern = { ...pat, curves }
+  if (Object.keys(curves).length === 0) delete next.curves
+  return next
+}
+
+/** Sets one band of a track's EQ, in decibels. A flat EQ is stored as none at all. */
+export function setEq(p: Project, trackId: string, band: EqBand, db: number): Project {
+  const track = findTrack(p, trackId)
+  if (!track || !Number.isFinite(db) || !EQ_BANDS.includes(band)) return p
+  const eq = { low: 0, mid: 0, high: 0, ...track.eq, [band]: clamp(db, -EQ_MAX_DB, EQ_MAX_DB) }
+  if (track.eq && EQ_BANDS.every((b) => eq[b] === track.eq![b])) return p
+  const flat = EQ_BANDS.every((b) => eq[b] === 0)
+  if (flat && !track.eq) return p
+  const next: Track = { ...track, eq }
+  if (flat) delete next.eq
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? next : t)) }
 }
 
@@ -838,6 +903,16 @@ export function duplicateTrack(p: Project, trackId: string): Project {
         ? part.notes.length === 0
         : !Object.values(part.hits).some((hits) => hits?.some(Boolean)))
     if (!empty) next = pastePart(next, pat.id, copy.id, part)
+  }
+  if (p.patterns.some((pat) => pat.curves?.[trackId])) {
+    next = {
+      ...next,
+      patterns: next.patterns.map((pat) =>
+        pat.curves?.[trackId]
+          ? { ...pat, curves: { ...pat.curves, [copy.id]: structuredClone(pat.curves[trackId]) } }
+          : pat,
+      ),
+    }
   }
   return next
 }

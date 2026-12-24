@@ -6,6 +6,7 @@ import {
   removeTrack,
   setVoiceLevel,
   setTrackSample,
+  setEq,
   setVoiceSample,
   updateTrack,
   voiceLevel,
@@ -18,6 +19,8 @@ import {
   DEFAULT_VELOCITY,
   DRUM_KITS_LIST,
   DRUM_VOICES,
+  EQ_BANDS,
+  EQ_MAX_DB,
   RELEASE_MAX,
   MAX_TRACKS,
   RELEASE_MIN,
@@ -86,6 +89,9 @@ function NameField({ track }: { track: Track }) {
 }
 
 type Slot = DrumVoice | 'instrument'
+
+const EQ_NAMES = { low: 'Low', mid: 'Mid', high: 'High' } as const
+const dbText = (v: number) => (v === 0 ? 'Flat' : `${v > 0 ? '+' : '−'}${Math.abs(v)} dB`)
 
 export function TrackSettings() {
   const store = useStoreApi()
@@ -477,6 +483,21 @@ export function TrackSettings() {
         format={(v) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`)}
         onChange={(pump) => patch({ pump }, 'pump')}
       />
+
+      <h3>EQ</h3>
+      {EQ_BANDS.map((band) => (
+        <Knob
+          key={band}
+          label={`EQ ${band}`}
+          shown={EQ_NAMES[band]}
+          min={-EQ_MAX_DB}
+          max={EQ_MAX_DB}
+          step={1}
+          value={track.eq?.[band] ?? 0}
+          format={dbText}
+          onChange={(db) => store.edit((p) => setEq(p, track.id, band, db), `eq:${band}:${track.id}`)}
+        />
+      ))}
 
       <h3>Effects</h3>
       <Knob

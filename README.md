@@ -18,6 +18,10 @@ installed to the home screen.
   with the microphone and uses the take; silence before and after is trimmed.
 - **A sound file as an instrument**: in a synth track's ⚙, choose an audio file and every note
   plays it higher or lower. Set **Note** to the note the recording itself sounds at.
+- **EQ** (in ⚙): boost or cut each track's lows, mids and highs by up to 12 dB.
+- **Curves**: under the drum grid or piano roll, choose **Curve → Volume, Tone or Pan** and drag
+  in the lane to draw how it moves over the pattern (↗ and ↘ fill in a ramp). A curve belongs
+  to its pattern and track; tone and pan curves take over from the knob while they play.
 - **Pan, Tone and Pump** (in ⚙): place a track left or right, darken or thin its sound, and
   make it duck on every beat and swell back.
 - **Drum tracks** have a step grid: tap a cell to turn a hit on or off. The three dots choose

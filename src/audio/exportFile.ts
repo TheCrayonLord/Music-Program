@@ -2,10 +2,14 @@ import type { Project } from '../model/types'
 import { renderSong } from './render'
 import { encodeWav } from './wav'
 
-export function wavFileName(projectName: string): string {
+export type ExportFormat = 'wav' | 'mp3'
+
+export function songFileName(projectName: string, format: ExportFormat): string {
   const base = projectName.trim().replace(/[^A-Za-z0-9 _-]/g, '_')
-  return `${base || 'Untitled'}.wav`
+  return `${base || 'Untitled'}.${format}`
 }
+
+export const wavFileName = (projectName: string) => songFileName(projectName, 'wav')
 
 export function downloadFile(file: File): void {
   const url = URL.createObjectURL(file)
@@ -49,4 +53,15 @@ export async function shareFile(file: File): Promise<'shared' | 'cancelled' | 'd
     downloadFile(file)
     return 'downloaded'
   }
+}
+
+/** Renders the whole song to an MP3 file in memory: about a seventh the size of the WAV. */
+export async function renderMp3File(p: Project): Promise<File> {
+  const buffer = await renderSong(p)
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
+    buffer.getChannelData(c),
+  )
+  const { encodeMp3 } = await import('./mp3')
+  const bytes = await encodeMp3(channels, buffer.sampleRate)
+  return new File([bytes], songFileName(p.name, 'mp3'), { type: 'audio/mpeg' })
 }

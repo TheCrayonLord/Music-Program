@@ -27,11 +27,16 @@ installed to the home screen.
 - **Pattern / Song** at the top chooses whether Play loops the current pattern or plays the
   song, starting from the selected block.
 - On a computer: **Space** plays and stops, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes.
-- **☰** opens your projects. Everything saves automatically on the device. **Export WAV** renders
-  the song to an audio file. **Back up to file** saves the open project as a small file you
+- **☰** opens your projects. Everything saves automatically on the device. **Export MP3** and
+  **Export WAV** render the song to an audio file (MP3 is far smaller; WAV is uncompressed). **Back up to file** saves the open project as a small file you
   can keep or move to another device; **Restore from file** opens one as a new project.
 
 If you hear nothing on an older iPhone, check that the silent switch is off.
+
+## Licences of what it uses
+
+MP3 export uses [lamejs](https://github.com/gideonstele/lamejs) (LGPL-3.0), loaded as a
+separate file only when an MP3 is exported.
 
 ## Running it locally
 

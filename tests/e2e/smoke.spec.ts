@@ -170,3 +170,25 @@ test('an imported sound replaces a drum, is heard in the export, and survives a 
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   expect(await exportIt()).toBeGreaterThan(1500)
 })
+
+test('the song exports as an MP3 that is much smaller than the WAV', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
+  await page.getByRole('button', { name: 'Kick step 1', exact: true }).click()
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  const save = async (button: string) => {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: button }).click(),
+    ])
+    return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) }
+  }
+  const mp3 = await save('Export MP3')
+  const wav = await save('Export WAV')
+  expect(mp3.name).toMatch(/\.mp3$/)
+  expect(mp3.bytes[0]).toBe(0xff)
+  expect(mp3.bytes[1] & 0xe0).toBe(0xe0)
+  // Four seconds of audio: about 96 kB as MP3, about 700 kB as WAV.
+  expect(mp3.bytes.length).toBeGreaterThan(50_000)
+  expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4)
+})

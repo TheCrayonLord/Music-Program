@@ -8,7 +8,14 @@ import { loadSample, saveSample } from '../storage/samples'
 import type { StoredSample } from '../storage/samples'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { askConfirm, askText } from './dialogs'
-import { canShareFile, downloadFile, renderWavFile, shareFile } from '../audio/exportFile'
+import {
+  canShareFile,
+  downloadFile,
+  renderMp3File,
+  renderWavFile,
+  shareFile,
+} from '../audio/exportFile'
+import type { ExportFormat } from '../audio/exportFile'
 import { createProject, newId, projectSampleIds, renameProject } from '../model/project'
 import type { Project } from '../model/types'
 import { useStore, useStoreApi } from '../state/store'
@@ -28,6 +35,7 @@ export function Projects() {
   const [status, setStatus] = useState('')
   /** A rendered song waiting for the tap that sends it to the share sheet. */
   const [ready, setReady] = useState<File | null>(null)
+  const [exporting, setExporting] = useState<ExportFormat>('wav')
   // One storage action at a time: a second tap while one is running is ignored, so Open,
   // New, Rename, Duplicate and Delete can never interleave.
   const working = useRef(false)
@@ -169,13 +177,15 @@ export function Projects() {
     await refresh()
   }
 
-  const runExport = async () => {
+  const runExport = async (format: ExportFormat) => {
+    setExporting(format)
     stop()
     setBusy(true)
     setStatus('')
     setReady(null)
     try {
-      const file = await renderWavFile(store.getState().project)
+      const project = store.getState().project
+      const file = await (format === 'mp3' ? renderMp3File(project) : renderWavFile(project))
       if (canShareFile(file)) {
         // Sharing needs a fresh tap, and the one that started the render is too old by now.
         setReady(file)
@@ -262,8 +272,11 @@ export function Projects() {
         </button>
       </div>
       <div className="projects-actions">
-        <button className="primary" disabled={busy} onClick={() => void runExport()}>
-          {busy ? 'Rendering…' : 'Export WAV'}
+        <button className="primary" disabled={busy} onClick={() => void runExport('mp3')}>
+          {busy && exporting === 'mp3' ? 'Rendering…' : 'Export MP3'}
+        </button>
+        <button disabled={busy} onClick={() => void runExport('wav')}>
+          {busy && exporting === 'wav' ? 'Rendering…' : 'Export WAV'}
         </button>
         {ready && (
           <button

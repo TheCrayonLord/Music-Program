@@ -360,3 +360,10 @@ test('on a phone a backup waits for a fresh tap before the share sheet, like an 
   expect(share).toHaveBeenCalled()
   expect((share.mock.calls[0][0].files as File[])[0].name).toBe('Mine.beatmaker.json')
 })
+
+test('Export MP3 saves the song as an MP3 file', async () => {
+  const { user } = await openProjects()
+  await user.click(screen.getByRole('button', { name: 'Export MP3' }))
+  await waitFor(() => expect(downloads).toEqual(['Current.mp3']))
+  expect(await screen.findByText('Exported.')).toBeInTheDocument()
+})

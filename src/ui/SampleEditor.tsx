@@ -12,7 +12,8 @@ export function SampleEditor({
 }: {
   sample: SampleRef
   onTrim(patch: Trim): void
-  onHear(): void
+  /** Left out where the sound cannot be played by itself. */
+  onHear?(): void
 }) {
   const start = sample.start ?? 0
   const end = sample.end ?? 1
@@ -80,9 +81,11 @@ export function SampleEditor({
           />
           Play backwards
         </label>
-        <button aria-label="Hear it" onClick={onHear}>
-          ▶ Hear it
-        </button>
+        {onHear && (
+          <button aria-label="Hear it" onClick={onHear}>
+            ▶ Hear it
+          </button>
+        )}
       </div>
     </div>
   )

@@ -82,7 +82,7 @@ export function Transport() {
         className={playing ? 'play playing' : 'play'}
         aria-label={playing ? 'Stop' : 'Play'}
         disabled={busy}
-        onClick={playing ? stop : play}
+        onClick={playing ? stop : () => play()}
       >
         {playing ? '■' : '▶'}
       </button>

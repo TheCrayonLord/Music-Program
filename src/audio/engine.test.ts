@@ -24,6 +24,8 @@ const h = vi.hoisted(() => {
     trigger: vi.fn(),
     beat: vi.fn(),
     automate: vi.fn(),
+    playClip: vi.fn(),
+    stopClips: vi.fn(),
     sync: vi.fn(),
     releaseAll: vi.fn(),
     dispose: vi.fn(),
@@ -387,4 +389,57 @@ test('a tap just before the count-in ends belongs to the first step; earlier one
   h.state.cb!(11.875) // the last count-in step; step 0 comes at 12.0
   h.state.now = 11.97
   expect(e.nearestStep()).toEqual({ patternId: p.patterns[0].id, step: 0, upcoming: true })
+})
+
+async function withClip(startStep: number) {
+  const { addClip, addTrack } = await import('../model/project')
+  let p = setBpm(addPattern(createProject()), 120) // two 16-step patterns: 32 steps
+  p = addTrack(p, 'audio', 'audio')
+  const audio = p.tracks[2].id
+  p = addClip(p, audio, { id: 's', name: 'Take' }, startStep)
+  return { p, audio, clip: p.tracks[2].clips![0] }
+}
+
+test('in a song, a clip starts when the song reaches its step', async () => {
+  const { p, audio, clip } = await withClip(4)
+  const e = createEngine(() => p)
+  await e.play('song', p.patterns[0].id)
+  fire(4)
+  expect(h.rig.playClip).not.toHaveBeenCalled()
+  h.state.cb!(4)
+  expect(h.rig.playClip).toHaveBeenCalledTimes(1)
+  expect(h.rig.playClip).toHaveBeenCalledWith(audio, clip, 4, 0)
+})
+
+test('starting part-way through the song joins a clip that is already running', async () => {
+  const { p, audio, clip } = await withClip(4)
+  const e = createEngine(() => p)
+  await e.play('song', p.patterns[0].id, 1) // the second block starts on step 16
+  h.state.cb!(7)
+  expect(h.rig.playClip).toHaveBeenCalledTimes(1)
+  const [track, which, time, into] = h.rig.playClip.mock.calls[0]
+  expect([track, which, time]).toEqual([audio, clip, 7])
+  expect(into).toBeCloseTo(12 * 0.125)
+  h.state.cb!(7.125)
+  expect(h.rig.playClip).toHaveBeenCalledTimes(1)
+})
+
+test('when the song comes round again, clips stop and start over', async () => {
+  const { p } = await withClip(0)
+  const e = createEngine(() => p)
+  await e.play('song', p.patterns[0].id)
+  fire(32)
+  expect(h.rig.playClip).toHaveBeenCalledTimes(1)
+  expect(h.rig.stopClips).not.toHaveBeenCalled()
+  h.state.cb!(32)
+  expect(h.rig.stopClips).toHaveBeenCalledWith(32)
+  expect(h.rig.playClip).toHaveBeenCalledTimes(2)
+})
+
+test('clips are not played while a single pattern loops', async () => {
+  const { p } = await withClip(0)
+  const e = createEngine(() => p)
+  await e.play('pattern', p.patterns[0].id)
+  fire(20)
+  expect(h.rig.playClip).not.toHaveBeenCalled()
 })

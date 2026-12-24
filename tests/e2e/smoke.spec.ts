@@ -280,3 +280,94 @@ test('a volume curve drawn under the editor is heard in the export', async ({ pa
   // The pattern lasts two seconds: loud at the start, nearly gone by the end.
   expect(loudness(0, 0.4)).toBeGreaterThan(loudness(1.5, 1.9) * 5)
 })
+
+/** Loudness (RMS of the left channel) of a stretch of an exported WAV, in seconds. */
+function loudness(path: string, from: number, to: number): number {
+  const wav = readFileSync(path)
+  let sum = 0
+  const a = Math.floor(from * 44100)
+  const b = Math.floor(to * 44100)
+  for (let i = a; i < b; i++) sum += wav.readInt16LE(44 + i * 4) ** 2
+  return Math.sqrt(sum / (b - a))
+}
+
+async function exportWav(page: import('@playwright/test').Page): Promise<string> {
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export WAV' }).click(),
+  ])
+  return download.path()
+}
+
+test('an audio file on an audio track is heard in the song where it was placed, and can be moved', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add track' }).click()
+  await page.getByRole('button', { name: 'Audio track' }).click()
+  await page.getByRole('button', { name: 'Edit Audio' }).click()
+  await page
+    .getByLabel('Add an audio file')
+    .setInputFiles({ name: 'Beep.wav', mimeType: 'audio/wav', buffer: toneWav() })
+  await expect(page.getByText('Beep', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Starts at bar 1/)).toBeVisible()
+  // Two beats later: one second into the song at 120.
+  await page.getByRole('button', { name: 'Move Beep a beat later' }).click()
+  await page.getByRole('button', { name: 'Move Beep a beat later' }).click()
+  await expect(page.getByText(/bar 1, beat 3/)).toBeVisible()
+
+  const path = await exportWav(page)
+  expect(loudness(path, 0.2, 0.9)).toBeLessThan(50)
+  expect(loudness(path, 1.02, 1.18)).toBeGreaterThan(1000)
+  expect(loudness(path, 1.4, 1.9)).toBeLessThan(50)
+})
+
+test('a take is recorded over the song after a count-in and ends up on the track', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    viewport: testInfo.project.use.viewport,
+    hasTouch: testInfo.project.use.hasTouch,
+    baseURL: testInfo.project.use.baseURL,
+    permissions: ['microphone'],
+    acceptDownloads: true,
+  })
+  const page = await context.newPage()
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add track' }).click()
+  await page.getByRole('button', { name: 'Audio track' }).click()
+  await page.getByRole('button', { name: 'Edit Audio' }).click()
+  await page.getByRole('button', { name: 'Record a take' }).click()
+  await page.getByRole('button', { name: 'Stop recording' }).waitFor()
+  // Two seconds of count-in, then a second and a half of the pretend microphone's beeps.
+  await page.waitForTimeout(3600)
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await expect(page.getByText('Take', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Starts at bar 1 · 1\.\d s/)).toBeVisible()
+
+  // The take, and nothing else, is in the exported song.
+  expect(loudness(await exportWav(page), 0, 1.4)).toBeGreaterThan(100)
+  await context.close()
+})
+
+test('an imported drum sound can be cut short from its Edit panel', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('beat-maker:seen', '1'))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Drums settings' }).click()
+  await page
+    .getByLabel('Choose a sound file for Kick')
+    .setInputFiles({ name: 'Beep.wav', mimeType: 'audio/wav', buffer: toneWav() })
+  await page.getByRole('button', { name: 'Edit the sound of Kick' }).click()
+  await expect(page.locator('.sample-wave rect')).toHaveCount(80)
+  // Keep only the first quarter of the 0.2 second beep.
+  await page.getByRole('slider', { name: 'End' }).fill('0.25')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Edit Drums' }).click()
+  await page.getByRole('button', { name: 'Kick step 1', exact: true }).click()
+  const path = await exportWav(page)
+  expect(loudness(path, 0.005, 0.045)).toBeGreaterThan(1000)
+  expect(loudness(path, 0.08, 0.19)).toBeLessThan(50)
+})

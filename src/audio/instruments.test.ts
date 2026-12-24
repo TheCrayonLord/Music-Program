@@ -400,3 +400,59 @@ test('trimmed and reversed imported sounds start from the kept part and stop at 
   expect(note.start).toHaveBeenCalledWith(2, 0.5, undefined, expect.any(Number))
   expect(note.stop.mock.calls[0][0]).toBeCloseTo(2.25)
 })
+
+async function audioRig(sample: Record<string, unknown> = {}, nudge?: number) {
+  const { addClip, addTrack, moveClip, trimClip } = await import('../model/project')
+  const samples = await import('./samples')
+  h.made.ToneBufferSource = []
+  let p = addTrack(createProject(), 'audio', 'audio')
+  const audio = p.tracks[2].id
+  p = addClip(p, audio, { id: 'take', name: 'Take' }, 0)
+  const id = p.tracks[2].clips![0].id
+  if (Object.keys(sample).length) p = trimClip(p, audio, id, sample)
+  if (nudge) p = moveClip(p, audio, id, { nudge })
+  const data = new Float32Array(40)
+  samples.cacheSample('take', {
+    duration: 10, length: 40, sampleRate: 4, numberOfChannels: 1, getChannelData: () => data,
+  } as unknown as AudioBuffer)
+  return { rig: buildRig(p), audio, clip: p.tracks[2].clips![0], made: () => h.made.ToneBufferSource }
+}
+
+test('a clip plays from its start, on its step', async () => {
+  const { rig, audio, clip, made } = await audioRig()
+  rig.playClip(audio, clip, 5, 0)
+  expect(made()).toHaveLength(1)
+  expect(made()[0].start).toHaveBeenCalledWith(5, 0, undefined, 1)
+})
+
+test('a clip nudged later starts later; nudged earlier, it starts on time but further in', async () => {
+  const late = await audioRig({}, 0.2)
+  late.rig.playClip(late.audio, late.clip, 5, 0)
+  expect(late.made()[0].start).toHaveBeenCalledWith(5.2, 0, undefined, 1)
+  const early = await audioRig({}, -0.1)
+  early.rig.playClip(early.audio, early.clip, 5, 0)
+  const [time, offset] = early.made()[0].start.mock.calls[0]
+  expect(time).toBe(5)
+  expect(offset).toBeCloseTo(0.1)
+})
+
+test('joining a clip part-way plays it from that point, and not at all once it is over', async () => {
+  const { rig, audio, clip, made } = await audioRig({ start: 0.5 }) // the last 5 seconds are kept
+  rig.playClip(audio, clip, 5, 2)
+  const [time, offset, duration] = made()[0].start.mock.calls[0]
+  expect(time).toBe(5)
+  expect(offset).toBeCloseTo(7)
+  expect(duration).toBeUndefined()
+  rig.playClip(audio, clip, 9, 6)
+  expect(made()).toHaveLength(1)
+})
+
+test('stopClips and Stop silence the clips that are playing', async () => {
+  const { rig, audio, clip, made } = await audioRig()
+  rig.playClip(audio, clip, 5, 0)
+  rig.stopClips(8)
+  expect(made()[0].stop).toHaveBeenCalledWith(8)
+  rig.playClip(audio, clip, 9, 0)
+  rig.releaseAll()
+  expect(made()[1].stop).toHaveBeenCalled()
+})

@@ -1889,3 +1889,89 @@ button.primary {
   gap: 8px;
   min-height: var(--tap);
 }
+
+/* ---------- audio tracks ---------- */
+
+.audio-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audio-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audio-tools .file-button {
+  position: relative;
+  justify-content: center;
+  flex: 1;
+  min-width: 150px;
+}
+
+.audio-tools > button {
+  flex: 1;
+  min-width: 150px;
+}
+
+.audio-empty {
+  color: var(--dim);
+  margin: 8px 0;
+}
+
+.clips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clips li {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.clip-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clip-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-place {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.clip-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.clip-nudge {
+  min-width: 78px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--dim);
+}

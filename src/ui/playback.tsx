@@ -6,7 +6,8 @@ export interface Playback {
   playing: boolean
   /** True while a song is being exported; playback is unavailable. */
   busy: boolean
-  play(): void
+  /** A count-in is given when recording is armed, or when asked for. */
+  play(options?: { countIn?: boolean }): void
   stop(): void
   setBusy(busy: boolean): void
 }

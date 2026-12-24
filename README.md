@@ -14,6 +14,16 @@ installed to the home screen.
 - **Your own sounds**: in a drum track's ⚙, replace any drum with a short audio file from your
   device (WAV, MP3 and whatever else your browser can play; up to 3 MB and 10 seconds). The
   file is kept on the device and is included in backup files.
+- **Audio tracks**: **+ Add track → Audio track** gives a track for a voice, a guitar or a
+  backing file. **● Record a take** plays the song from the selected block after a one-bar
+  count-in and records the microphone until you stop (up to 3 minutes); **Add an audio file**
+  places a file (up to 5 minutes, 40 MB) the same way. Each clip can be moved by beats, nudged
+  by hundredths of a second, trimmed, reversed or removed. Audio plays in Song mode and in
+  exports, at its recorded speed: changing the tempo afterwards moves the song under it. Wear
+  headphones when recording, or the song is recorded along with you.
+- **Trim and reverse**: ✂ beside any imported or recorded sound opens a picture of it with
+  Start and End sliders and a Play backwards switch.
+- **Count-in**: with ● armed, Play gives one bar of clicks before the music starts.
 - **Record a sound**: next to each "Choose file" button, **● Rec** records up to 10 seconds
   with the microphone and uses the take; silence before and after is trimmed.
 - **A sound file as an instrument**: in a synth track's ⚙, choose an audio file and every note

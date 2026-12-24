@@ -15,7 +15,7 @@ function MiniPattern({ track, pattern }: { track: Track; pattern: Pattern }) {
         if (on && i < active.length) active[i] = true
       })
     }
-  } else {
+  } else if (track.kind === 'synth') {
     for (const n of pattern.notes[track.id] ?? []) {
       for (let i = n.step; i < Math.min(n.step + n.lengthSteps, active.length); i++) active[i] = true
     }
@@ -34,7 +34,7 @@ function AddTrack() {
   const full = useStore((s) => s.project.tracks.length >= MAX_TRACKS)
   const [open, setOpen] = useState(false)
 
-  const add = (kind: 'drums' | 'synth', preset: (typeof DRUM_KITS_LIST | typeof SYNTH_PRESET_LIST)[number]) => {
+  const add = (kind: Track['kind'], preset: Track['preset']) => {
     store.edit((p) => addTrack(p, kind, preset))
     const tracks = store.getState().project.tracks
     store.setUi({ trackId: tracks[tracks.length - 1].id })
@@ -64,6 +64,7 @@ function AddTrack() {
               {PRESET_LABELS[preset]}
             </button>
           ))}
+          <button onClick={() => add('audio', 'audio')}>Audio track</button>
         </div>
       )}
     </div>

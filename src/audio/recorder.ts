@@ -16,6 +16,13 @@ export interface Take {
   finished: Promise<File>
 }
 
+/** How long sound takes to leave the speakers after it is played, as far as the browser knows. */
+export function outputLatency(): number {
+  const raw = Tone.getContext().rawContext as { outputLatency?: number; baseLatency?: number }
+  const seconds = (raw.outputLatency ?? 0) + (raw.baseLatency ?? 0)
+  return Number.isFinite(seconds) ? Math.min(0.5, Math.max(0, seconds)) : 0
+}
+
 export function canRecord(): boolean {
   return (
     typeof MediaRecorder === 'function' &&
@@ -53,7 +60,23 @@ export function trimSilence(channels: Float32Array[], sampleRate: number): Float
   return channels.map((channel) => channel.slice(from, to))
 }
 
-async function toWavFile(blob: Blob): Promise<File> {
+/** Longest take for an audio track. */
+export const MAX_TAKE_SECONDS = 180
+
+export interface RecordedAudio {
+  channels: Float32Array[]
+  sampleRate: number
+}
+
+export interface LongTake {
+  /** Audio-clock time at which recording began, for lining the take up with the song. */
+  startedAt: number
+  stop(): Promise<RecordedAudio>
+  cancel(): void
+  finished: Promise<RecordedAudio>
+}
+
+async function decoded(blob: Blob, maxSeconds: number): Promise<RecordedAudio> {
   let buffer: AudioBuffer
   try {
     buffer = await Tone.getContext().decodeAudioData(await blob.arrayBuffer())
@@ -61,7 +84,7 @@ async function toWavFile(blob: Blob): Promise<File> {
     throw new Error("Couldn't read the recording. Try again.")
   }
   // The timer that ends a take is not exact; a hair over the limit is cut back to it.
-  const most = Math.floor(buffer.sampleRate * MAX_RECORD_SECONDS)
+  const most = Math.floor(buffer.sampleRate * maxSeconds)
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => {
     const data = buffer.getChannelData(c)
     return data.length > most ? data.subarray(0, most) : data
@@ -69,13 +92,54 @@ async function toWavFile(blob: Blob): Promise<File> {
   if (!channels.some((channel) => channel.some((v) => Math.abs(v) >= SILENCE))) {
     throw new Error("The microphone didn't pick up any sound. Check it is not muted.")
   }
+  return { channels, sampleRate: buffer.sampleRate }
+}
+
+/**
+ * A take for an audio track as a one-channel WAV file. `lead` is how many seconds were
+ * recorded before the music began: that much is dropped from the front, or, below zero,
+ * that much silence is put in front.
+ */
+export function takeToWav(audio: RecordedAudio, lead: number): File {
+  const length = audio.channels[0]?.length ?? 0
+  const mono = new Float32Array(length)
+  for (const channel of audio.channels) {
+    for (let i = 0; i < length; i++) mono[i] += channel[i] / audio.channels.length
+  }
+  const shift = Math.round((Number.isFinite(lead) ? lead : 0) * audio.sampleRate)
+  let out: Float32Array
+  if (shift >= 0) out = mono.subarray(Math.min(shift, length))
+  else {
+    out = new Float32Array(length - shift)
+    out.set(mono, -shift)
+  }
+  const bytes = encodeWav([out], audio.sampleRate)
+  return new File([bytes as Uint8Array<ArrayBuffer>], 'Take.wav', { type: 'audio/wav' })
+}
+
+function toWavFile(audio: RecordedAudio): File {
   // WAV plays in every browser, so the take still works after a backup moves it elsewhere.
-  const bytes = encodeWav(trimSilence(channels, buffer.sampleRate), buffer.sampleRate)
+  const bytes = encodeWav(trimSilence(audio.channels, audio.sampleRate), audio.sampleRate)
   return new File([bytes as Uint8Array<ArrayBuffer>], 'Recording.wav', { type: 'audio/wav' })
 }
 
-/** Starts recording from the microphone. Rejects with a message meant to be shown as it is. */
+/** Records a short sound for a drum or an instrument. */
 export async function startRecording(): Promise<Take> {
+  const take = await startTake(MAX_RECORD_SECONDS)
+  const finished = take.finished.then(toWavFile)
+  finished.catch(() => {})
+  return {
+    finished,
+    stop() {
+      void take.stop().catch(() => {})
+      return finished
+    },
+    cancel: take.cancel,
+  }
+}
+
+/** Starts recording from the microphone. Rejects with a message meant to be shown as it is. */
+export async function startTake(maxSeconds = MAX_TAKE_SECONDS): Promise<LongTake> {
   if (!canRecord()) throw new Error('This browser cannot record sound.')
   let stream: MediaStream
   try {
@@ -105,7 +169,7 @@ export async function startRecording(): Promise<Take> {
   const chunks: Blob[] = []
   let cancelled = false
   let limit: ReturnType<typeof setTimeout> | undefined
-  const finished = new Promise<File>((resolve, reject) => {
+  const finished = new Promise<RecordedAudio>((resolve, reject) => {
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data)
     }
@@ -113,7 +177,7 @@ export async function startRecording(): Promise<Take> {
       clearTimeout(limit)
       release()
       if (cancelled) reject(new Error('Recording cancelled'))
-      else toWavFile(new Blob(chunks, { type: recorder.mimeType })).then(resolve, reject)
+      else decoded(new Blob(chunks, { type: recorder.mimeType }), maxSeconds).then(resolve, reject)
     }
     recorder.onerror = () => {
       clearTimeout(limit)
@@ -127,10 +191,9 @@ export async function startRecording(): Promise<Take> {
   const end = () => {
     if (recorder.state !== 'inactive') recorder.stop()
   }
-  limit = setTimeout(end, MAX_RECORD_SECONDS * 1000)
-  recorder.start()
-
-  return {
+  limit = setTimeout(end, maxSeconds * 1000)
+  const take: LongTake = {
+    startedAt: Tone.immediate(),
     finished,
     stop() {
       end()
@@ -142,4 +205,10 @@ export async function startRecording(): Promise<Take> {
       else end()
     },
   }
+  // The recorder says when it has really begun, which is a little after it was asked to.
+  recorder.onstart = () => {
+    take.startedAt = Tone.immediate()
+  }
+  recorder.start()
+  return take
 }

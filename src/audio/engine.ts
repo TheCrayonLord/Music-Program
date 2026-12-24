@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { automationAt } from '../model/curves'
-import { songPosition, songStartStep, stepSeconds, stepTriggers } from '../model/timeline'
+import { songLengthSteps, songPosition, songStartStep, stepSeconds, stepTriggers } from '../model/timeline'
 import type { DrumVoice, Project } from '../model/types'
 import { buildRig } from './instruments'
 import type { Rig } from './instruments'
@@ -64,12 +64,31 @@ export function positionAt(
 }
 
 /** Sounds one step. Shared by live playback and export so they cannot drift apart. */
-export function fireStep(p: Project, rig: Rig, pos: StepPosition, time: number): number {
+export function fireStep(
+  p: Project,
+  rig: Rig,
+  pos: StepPosition,
+  time: number,
+  /** In a song: the step counted from its start, and whether playback is only now joining. */
+  song?: { step: number; joining: boolean },
+): number {
   const stepSec = stepSeconds(p.bpm)
   const at = time + (pos.step % 2 === 1 ? p.swing * stepSec : 0)
   if (pos.step % 4 === 0) rig.beat(time, stepSec)
   // Curves run on the plain grid: swing moves notes, not the sweep of a filter.
   rig.automate(automationAt(p, pos.patternId, pos.step), time, stepSec)
+  if (song) {
+    if (song.step === 0 && !song.joining) rig.stopClips(time) // the song has come round again
+    for (const track of p.tracks) {
+      if (track.kind !== 'audio') continue
+      for (const clip of track.clips ?? []) {
+        if (clip.startStep === song.step) rig.playClip(track.id, clip, time, 0)
+        else if (song.joining && clip.startStep < song.step) {
+          rig.playClip(track.id, clip, time, (song.step - clip.startStep) * stepSec)
+        }
+      }
+    }
+  }
   for (const trigger of stepTriggers(p, pos.patternId, pos.step)) {
     rig.trigger(trigger, at, stepSec)
   }
@@ -85,6 +104,7 @@ export function createEngine(getProject: () => Project): Engine {
   let session = 0
   let repeatId: number | null = null
   let tick = 0
+  let firstTick = 0
   let mode: PlayMode = 'pattern'
   let patternId = ''
   let disposed = false
@@ -146,7 +166,12 @@ export function createEngine(getProject: () => Project): Engine {
     }
     startedAt ??= time
     const pos = positionAt(p, mode, patternId, tick)
-    const at = fireStep(p, rig, pos, time)
+    let song: { step: number; joining: boolean } | undefined
+    if (mode === 'song') {
+      const total = songLengthSteps(p)
+      if (total > 0) song = { step: tick % total, joining: tick === firstTick }
+    }
+    const at = fireStep(p, rig, pos, time, song)
     if (metronome && pos.step % 4 === 0) tock(p, pos.step % 16 === 0, time)
     recent = [...recent.slice(-3), { pos, time }]
     tick++
@@ -195,6 +220,7 @@ export function createEngine(getProject: () => Project): Engine {
       ensureRig()
       const transport = Tone.getTransport()
       tick = nextMode === 'song' ? songStartStep(getProject(), startIndex) : 0
+      firstTick = tick
       countdown = countIn ? COUNT_IN_STEPS : 0
       lastBpm = getProject().bpm
       transport.bpm.value = lastBpm

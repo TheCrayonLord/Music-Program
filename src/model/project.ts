@@ -1,6 +1,8 @@
 import { isKey } from './scale'
 import {
   BPM_MAX,
+  MAX_CLIPS,
+  NUDGE_MAX,
   BPM_MIN,
   CURVE_RANGE,
   CURVE_TARGETS,
@@ -22,9 +24,10 @@ import {
   SYNTH_PRESET_LIST,
 } from './types'
 import type {
+  AudioClip,
+  TrackKind,
   CurveTarget,
   EqBand,
-  DrumKit,
   DrumVoice,
   Note,
   Pattern,
@@ -64,7 +67,8 @@ export const SYNTH_DEFAULTS: Record<SynthPreset, SynthParams> = {
   bell: { wave: 'sine', cutoff: 9000, attack: 0.001, release: 1.8, decay: 1.2, sustain: 0 },
 }
 
-const TRACK_NAMES: Record<DrumKit | SynthPreset, string> = {
+const TRACK_NAMES: Record<Track['preset'], string> = {
+  audio: 'Audio',
   clean: 'Drums',
   '808': '808 Drums',
   lofi: 'Lo-fi Drums',
@@ -83,7 +87,7 @@ const TRACK_NAMES: Record<DrumKit | SynthPreset, string> = {
   bell: 'Bell',
 }
 
-export function createTrack(kind: 'drums' | 'synth', preset: DrumKit | SynthPreset): Track {
+export function createTrack(kind: TrackKind, preset: Track['preset']): Track {
   return {
     id: newId(),
     name: TRACK_NAMES[preset],
@@ -175,6 +179,23 @@ function trimOf(ref: { start?: number; end?: number; reverse?: boolean }): {
   }
 }
 
+/** A sample with a trim change applied; the same object when nothing changes. */
+function trimmed<T extends SampleRef>(current: T, patch: Trim): T {
+  let start = current.start ?? 0
+  let end = current.end ?? 1
+  if (patch.end !== undefined) end = clamp(patch.end, MIN_KEPT, 1)
+  if (patch.start !== undefined) start = clamp(patch.start, 0, end - MIN_KEPT)
+  end = Math.max(end, start + MIN_KEPT)
+  const reverse = patch.reverse ?? current.reverse ?? false
+  const { start: _s, end: _e, reverse: _r, ...bare } = current
+  const next = { ...bare, ...trimOf({ start, end, reverse }) } as T
+  const same =
+    (next.start ?? 0) === (current.start ?? 0) &&
+    (next.end ?? 1) === (current.end ?? 1) &&
+    (next.reverse ?? false) === (current.reverse ?? false)
+  return same ? current : next
+}
+
 export interface Trim {
   start?: number
   end?: number
@@ -203,21 +224,8 @@ export function trimSample(
         : undefined
   if (!current) return p
   if ([patch.start, patch.end].some((v) => v !== undefined && !Number.isFinite(v))) return p
-  let start = current.start ?? 0
-  let end = current.end ?? 1
-  if (patch.end !== undefined) end = clamp(patch.end, MIN_KEPT, 1)
-  if (patch.start !== undefined) start = clamp(patch.start, 0, end - MIN_KEPT)
-  end = Math.max(end, start + MIN_KEPT)
-  const reverse = patch.reverse ?? current.reverse ?? false
-  const { start: _s, end: _e, reverse: _r, ...bare } = current
-  const next = { ...bare, ...trimOf({ start, end, reverse }) }
-  if (
-    (next.start ?? 0) === (current.start ?? 0) &&
-    (next.end ?? 1) === (current.end ?? 1) &&
-    (next.reverse ?? false) === (current.reverse ?? false)
-  ) {
-    return p
-  }
+  const next = trimmed(current, patch)
+  if (next === current) return p
   const changed: Track =
     slot === 'instrument'
       ? { ...track, sample: next as InstrumentSample }
@@ -225,12 +233,25 @@ export function trimSample(
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
 }
 
+function isClip(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    isSampleRef(v.sample) &&
+    isNum(v.startStep) &&
+    (v.nudge === undefined || isNum(v.nudge))
+  )
+}
+
+/** Longest song an audio clip can be placed in, in steps (far beyond any real one). */
+const MAX_SONG_STEPS = 100_000
+
 function isTrack(v: unknown): boolean {
   return (
     isRecord(v) &&
     typeof v.id === 'string' &&
     typeof v.name === 'string' &&
-    (v.kind === 'drums' || v.kind === 'synth') &&
+    (v.kind === 'drums' || v.kind === 'synth' || v.kind === 'audio') &&
     typeof v.preset === 'string' &&
     presetFitsKind(v.kind, v.preset) &&
     isNum(v.volume) &&
@@ -238,7 +259,8 @@ function isTrack(v: unknown): boolean {
     isNum(v.delaySend) &&
     typeof v.mute === 'boolean' &&
     typeof v.solo === 'boolean' &&
-    (v.kind === 'drums' || isSynthParams(v.params)) &&
+    (v.kind !== 'synth' || isSynthParams(v.params)) &&
+    (v.clips === undefined || (Array.isArray(v.clips) && v.clips.every(isClip))) &&
     (v.pan === undefined || isNum(v.pan)) &&
     (v.tone === undefined || isNum(v.tone)) &&
     (v.pump === undefined || isNum(v.pump)) &&
@@ -404,6 +426,23 @@ export function sanitizeProject(
         }
       : {}),
     ...(t.kind === 'drums' && t.samples ? keptSamples(t) : {}),
+    ...(t.kind === 'audio'
+      ? {
+          clips: (t.clips ?? [])
+            .filter((c) => sampleIds.has(c.sample.id))
+            .slice(0, MAX_CLIPS)
+            .map((c) => ({
+              id: newId(),
+              sample: {
+                id: sampleIds.get(c.sample.id)!,
+                name: c.sample.name.trim().slice(0, 60) || 'Take',
+                ...trimOf(c.sample),
+              },
+              startStep: clamp(Math.round(c.startStep), 0, MAX_SONG_STEPS),
+              ...(c.nudge ? { nudge: clamp(c.nudge, -NUDGE_MAX, NUDGE_MAX) } : {}),
+            })),
+        }
+      : {}),
     ...(t.kind === 'synth' && t.sample && sampleIds.has(t.sample.id)
       ? {
           sample: {
@@ -607,11 +646,79 @@ export function setTrackSample(
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? changed : t)) }
 }
 
+function mapClips(
+  p: Project,
+  trackId: string,
+  fn: (clips: AudioClip[]) => AudioClip[],
+): Project {
+  const track = findTrack(p, trackId)
+  if (!track || track.kind !== 'audio') return p
+  const before = track.clips ?? []
+  const clips = fn(before)
+  if (clips === before) return p
+  return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...track, clips } : t)) }
+}
+
+/** Puts a recording or audio file on an audio track, starting on a step of the song. */
+export function addClip(p: Project, trackId: string, sample: SampleRef, startStep: number): Project {
+  if (!Number.isFinite(startStep) || !isSampleRef(sample)) return p
+  return mapClips(p, trackId, (clips) =>
+    clips.length >= MAX_CLIPS
+      ? clips
+      : [
+          ...clips,
+          {
+            id: newId(),
+            sample: { id: sample.id, name: sample.name.trim().slice(0, 60) || 'Take', ...trimOf(sample) },
+            startStep: clamp(Math.round(startStep), 0, MAX_SONG_STEPS),
+          },
+        ],
+  )
+}
+
+export function removeClip(p: Project, trackId: string, clipId: string): Project {
+  return mapClips(p, trackId, (clips) =>
+    clips.some((c) => c.id === clipId) ? clips.filter((c) => c.id !== clipId) : clips,
+  )
+}
+
+/** Moves a clip to another step of the song, or shifts it by a fraction of a second. */
+export function moveClip(
+  p: Project,
+  trackId: string,
+  clipId: string,
+  to: { startStep?: number; nudge?: number },
+): Project {
+  if ([to.startStep, to.nudge].some((v) => v !== undefined && !Number.isFinite(v))) return p
+  return mapClips(p, trackId, (clips) => {
+    const clip = clips.find((c) => c.id === clipId)
+    if (!clip) return clips
+    const startStep =
+      to.startStep === undefined ? clip.startStep : clamp(Math.round(to.startStep), 0, MAX_SONG_STEPS)
+    const nudge = to.nudge === undefined ? (clip.nudge ?? 0) : clamp(to.nudge, -NUDGE_MAX, NUDGE_MAX)
+    if (startStep === clip.startStep && nudge === (clip.nudge ?? 0)) return clips
+    const { nudge: _old, ...rest } = clip
+    const next: AudioClip = { ...rest, startStep, ...(nudge !== 0 ? { nudge } : {}) }
+    return clips.map((c) => (c === clip ? next : c))
+  })
+}
+
+export function trimClip(p: Project, trackId: string, clipId: string, patch: Trim): Project {
+  if ([patch.start, patch.end].some((v) => v !== undefined && !Number.isFinite(v))) return p
+  return mapClips(p, trackId, (clips) => {
+    const clip = clips.find((c) => c.id === clipId)
+    if (!clip) return clips
+    const sample = trimmed(clip.sample, patch)
+    return sample === clip.sample ? clips : clips.map((c) => (c === clip ? { ...clip, sample } : c))
+  })
+}
+
 /** The id of every imported sample the project uses, each once. */
 export function projectSampleIds(p: Project): string[] {
   const ids = new Set<string>()
   for (const track of p.tracks) {
     if (track.kind === 'synth' && track.sample) ids.add(track.sample.id)
+    if (track.kind === 'audio') for (const clip of track.clips ?? []) ids.add(clip.sample.id)
     if (track.kind !== 'drums' || !track.samples) continue
     for (const voice of DRUM_VOICES) {
       const ref = own(track.samples as Record<string, SampleRef>, voice)
@@ -638,15 +745,16 @@ export function renameProject(p: Project, name: string): Project {
   return next === p.name ? p : { ...p, name: next }
 }
 
-function presetFitsKind(kind: 'drums' | 'synth', preset: string): boolean {
+function presetFitsKind(kind: TrackKind, preset: string): boolean {
+  if (kind === 'audio') return preset === 'audio'
   const list: readonly string[] = kind === 'drums' ? DRUM_KITS_LIST : SYNTH_PRESET_LIST
   return list.includes(preset)
 }
 
 export function addTrack(
   p: Project,
-  kind: 'drums' | 'synth',
-  preset: DrumKit | SynthPreset,
+  kind: TrackKind,
+  preset: Track['preset'],
 ): Project {
   if (p.tracks.length >= MAX_TRACKS || !presetFitsKind(kind, preset)) return p
   return { ...p, tracks: [...p.tracks, createTrack(kind, preset)] }
@@ -981,6 +1089,7 @@ export function duplicateTrack(p: Project, trackId: string): Project {
   const source = p.tracks[at]
   const copy: Track = {
     ...structuredClone(source),
+    ...(source.clips ? { clips: source.clips.map((c) => ({ ...structuredClone(c), id: newId() })) } : {}),
     id: newId(),
     name: `${source.name.slice(0, 35)} copy`,
   }

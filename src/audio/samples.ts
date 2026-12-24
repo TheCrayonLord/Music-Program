@@ -6,6 +6,9 @@ import { loadSample, saveSample } from '../storage/samples'
 /** Drum hits are small; this keeps storage and backups reasonable. */
 export const MAX_SAMPLE_BYTES = 3_000_000
 export const MAX_SAMPLE_SECONDS = 10
+/** Takes and backing tracks for audio tracks may be much longer. */
+export const MAX_LONG_BYTES = 40_000_000
+export const MAX_LONG_SECONDS = 300
 
 /**
  * Decoded audio by sample id. An AudioBuffer is not tied to one audio context, so the same
@@ -133,9 +136,10 @@ export async function ensureSamples(p: Project): Promise<void> {
  * Takes an audio file the person chose: checks it, stores it on the device and makes it ready
  * to play. Rejects with a message meant to be shown as it is.
  */
-export async function importSample(file: File): Promise<SampleRef> {
-  if (file.size > MAX_SAMPLE_BYTES) {
-    throw new Error(`"${file.name}" is too large. Use a sound under 3 MB.`)
+export async function importSample(file: File, options?: { long?: boolean }): Promise<SampleRef> {
+  const long = options?.long === true
+  if (file.size > (long ? MAX_LONG_BYTES : MAX_SAMPLE_BYTES)) {
+    throw new Error(`"${file.name}" is too large. Use a sound under ${long ? '40' : '3'} MB.`)
   }
   let bytes: ArrayBuffer
   let buffer: AudioBuffer
@@ -145,8 +149,10 @@ export async function importSample(file: File): Promise<SampleRef> {
   } catch {
     throw new Error(`Couldn't read "${file.name}" as audio. Try a WAV or MP3 file.`)
   }
-  if (buffer.duration > MAX_SAMPLE_SECONDS) {
-    throw new Error(`"${file.name}" is longer than ${MAX_SAMPLE_SECONDS} seconds.`)
+  if (buffer.duration > (long ? MAX_LONG_SECONDS : MAX_SAMPLE_SECONDS)) {
+    throw new Error(
+      `"${file.name}" is longer than ${long ? '5 minutes' : `${MAX_SAMPLE_SECONDS} seconds`}.`,
+    )
   }
   const id = newId()
   const name = file.name.replace(/\.[A-Za-z0-9]{1,5}$/, '').trim().slice(0, 60) || 'Sample'

@@ -29,7 +29,7 @@ export async function renderSong(p: Project): Promise<AudioBuffer> {
       transport.scheduleRepeat(
         (time) => {
           if (tick >= steps) return
-          fireStep(p, rig, positionAt(p, 'song', '', tick), time)
+          fireStep(p, rig, positionAt(p, 'song', '', tick), time, { step: tick, joining: tick === 0 })
           tick++
         },
         '16n',

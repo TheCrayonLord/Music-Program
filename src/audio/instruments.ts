@@ -4,7 +4,7 @@ import { stepSeconds } from '../model/timeline'
 import type { Automation } from '../model/curves'
 import type { Trigger } from '../model/timeline'
 import { toneFilter } from '../model/types'
-import type { CurveTarget, DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
+import type { AudioClip, CurveTarget, DrumKit, DrumVoice, Project, SynthParams, Track } from '../model/types'
 import { DRUM_KITS } from './presets'
 import { sampleRegion } from './samples'
 
@@ -18,6 +18,13 @@ export interface Rig {
    * from its value on this step to its value on the next.
    */
   automate(points: Automation[], time: number, stepSec: number): void
+  /**
+   * Starts a clip of an audio track. `time` is when the song is at the clip's step plus `into`
+   * seconds; `into` is above zero when playback joins a clip that would already be running.
+   */
+  playClip(trackId: string, clip: AudioClip, time: number, into: number): void
+  /** Ends every clip that is playing, at an audio-clock time. */
+  stopClips(time: number): void
   /** Make the audio graph match the project: tracks, volumes, sends, sound settings. */
   sync(p: Project): void
   /** Silence every held note. */
@@ -47,13 +54,23 @@ interface TrackNodes {
   setSamples(samples: Track['samples']): void
   /** Synth tracks: the imported sound to play instead of the synth, if any. */
   setSample(sample: Track['sample']): void
+  /** Audio tracks only. */
+  playClip?(clip: AudioClip, time: number, into: number): void
+  stopClips?(time?: number): void
   releaseAll(): void
   dispose(): void
 }
 
 type VoiceNodes = Pick<
   TrackNodes,
-  'trigger' | 'setParams' | 'setSamples' | 'setSample' | 'releaseAll' | 'dispose'
+  | 'trigger'
+  | 'setParams'
+  | 'setSamples'
+  | 'setSample'
+  | 'releaseAll'
+  | 'dispose'
+  | 'playClip'
+  | 'stopClips'
 >
 
 const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
@@ -344,6 +361,54 @@ function buildSynth(
   }
 }
 
+/** An audio track: recordings and audio files played as they are, in time with the song. */
+function buildAudio(out: Tone.Gain): VoiceNodes {
+  const sounding = new Set<Tone.ToneBufferSource>()
+  const stopClips = (time?: number) => {
+    for (const source of sounding) {
+      try {
+        source.stop(time)
+      } catch {
+        // Already over.
+      }
+    }
+    sounding.clear()
+  }
+  return {
+    trigger() {},
+    setParams() {},
+    setSamples() {},
+    setSample() {},
+    playClip(clip, time, into) {
+      const region = sampleRegion(clip.sample)
+      if (!region) return
+      // When the clip's first sound belongs, on the audio clock.
+      const begins = time - into + (clip.nudge ?? 0)
+      const skipped = Math.max(0, time - begins)
+      const kept = region.duration ?? region.buffer.duration - region.offset
+      if (skipped >= kept) return
+      const source = new Tone.ToneBufferSource({
+        url: region.buffer,
+        context: out.context,
+        fadeIn: skipped > 0 ? 0.01 : 0,
+        fadeOut: 0.02,
+      }).connect(out)
+      sounding.add(source)
+      // Forgotten, not disposed, for the same reason as the drum samples.
+      source.onended = () => sounding.delete(source)
+      source.start(
+        Math.max(time, begins),
+        region.offset + skipped,
+        region.duration === undefined ? undefined : region.duration - skipped,
+        1,
+      )
+    },
+    stopClips,
+    releaseAll: () => stopClips(),
+    dispose: () => stopClips(),
+  }
+}
+
 /**
  * Builds the whole audio graph for a project in the current Tone context, so it must be
  * called inside the context it will play in (the live one, or inside Tone.Offline).
@@ -418,7 +483,9 @@ export function buildRig(p: Project): Rig {
     const voice =
       track.kind === 'drums'
         ? buildDrums(track.preset as DrumKit, input)
-        : buildSynth(track.params!, input)
+        : track.kind === 'audio'
+          ? buildAudio(input)
+          : buildSynth(track.params!, input)
     return {
       key,
       out,
@@ -462,6 +529,16 @@ export function buildRig(p: Project): Rig {
         gain.linearRampToValueAtTime(1, time + stepSec * 3.2)
       }
     },
+    playClip(trackId, clip, time, into) {
+      try {
+        tracks.get(trackId)?.playClip?.(clip, time, into)
+      } catch (err) {
+        console.warn('clip failed', err)
+      }
+    },
+    stopClips(time) {
+      for (const nodes of tracks.values()) nodes.stopClips?.(time)
+    },
     automate(points, time, stepSec) {
       const now = new Set<string>()
       for (const point of points) {
@@ -503,7 +580,7 @@ export function buildRig(p: Project): Rig {
       for (const track of project.tracks) {
         seen.add(track.id)
         // Drum kits are rebuilt when the kit changes; synth settings are applied in place.
-        const key = track.kind === 'drums' ? `drums:${track.preset}` : 'synth'
+        const key = track.kind === 'drums' ? `drums:${track.preset}` : track.kind
         let nodes = tracks.get(track.id)
         if (nodes && nodes.key !== key) {
           nodes.dispose()

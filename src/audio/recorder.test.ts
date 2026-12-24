@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ decode: vi.fn() }))
-vi.mock('tone', () => ({ getContext: () => ({ decodeAudioData: h.decode }) }))
+const h = vi.hoisted(() => ({ decode: vi.fn(), now: 0 }))
+vi.mock('tone', () => ({
+  getContext: () => ({ decodeAudioData: h.decode }),
+  immediate: () => h.now,
+}))
 
-import { MAX_RECORD_SECONDS, canRecord, startRecording, trimSilence } from './recorder'
+import {
+  MAX_RECORD_SECONDS,
+  MAX_TAKE_SECONDS,
+  canRecord,
+  startRecording,
+  startTake,
+  takeToWav,
+  trimSilence,
+} from './recorder'
 
 test('trimSilence drops the quiet lead-in and tail but keeps a little room before the sound', () => {
   const rate = 1000
@@ -122,4 +133,50 @@ test('a take that comes out a touch over the limit is cut to it, so it can still
   const take = await startRecording()
   const file = await take.stop()
   expect(file.size).toBeLessThanOrEqual(44 + 44100 * MAX_RECORD_SECONDS * 2)
+})
+
+test('a long take reports when it began and hands back the sound untrimmed', async () => {
+  h.now = 42
+  const quietThenLoud = new Float32Array(4410)
+  quietThenLoud.fill(0.4, 2000)
+  h.decode.mockResolvedValue({
+    numberOfChannels: 1,
+    sampleRate: 44100,
+    getChannelData: () => quietThenLoud,
+  })
+  const take = await startTake()
+  expect(take.startedAt).toBe(42)
+  const audio = await take.stop()
+  expect(audio.sampleRate).toBe(44100)
+  expect(audio.channels[0]).toHaveLength(4410) // the silence at the front is part of the timing
+  expect(track.stop).toHaveBeenCalled()
+})
+
+test('a long take runs for minutes, not seconds, before it ends by itself', async () => {
+  const take = await startTake()
+  const done = vi.fn()
+  take.finished.then(done)
+  await vi.advanceTimersByTimeAsync(MAX_RECORD_SECONDS * 1000 + 50)
+  expect(done).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync((MAX_TAKE_SECONDS - MAX_RECORD_SECONDS) * 1000 + 50)
+  expect(done).toHaveBeenCalled()
+})
+
+const pcm = (file: File) =>
+  file.arrayBuffer().then((b) => Array.from(new Int16Array(b.slice(44))).map((v) => Math.round((v / 32767) * 10) / 10))
+
+test('takeToWav drops what was recorded before the music began and mixes to one channel', async () => {
+  const audio = {
+    sampleRate: 4,
+    channels: [Float32Array.from([0.1, 0.1, 0.5, 0.5, 0.5, 0.5]), Float32Array.from([0.1, 0.1, 0.1, 0.1, 0.1, 0.1])],
+  }
+  const file = takeToWav(audio, 0.5) // half a second is two samples
+  expect(file.name).toBe('Take.wav')
+  expect(new DataView(await file.arrayBuffer()).getUint16(22, true)).toBe(1)
+  expect(await pcm(file)).toEqual([0.3, 0.3, 0.3, 0.3])
+})
+
+test('takeToWav pads with silence when recording began after the music', async () => {
+  const audio = { sampleRate: 4, channels: [Float32Array.from([0.5, 0.5])] }
+  expect(await pcm(takeToWav(audio, -0.5))).toEqual([0, 0, 0.5, 0.5])
 })

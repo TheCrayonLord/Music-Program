@@ -107,11 +107,27 @@ export const CURVE_RANGE: Record<CurveTarget, { min: number; max: number }> = {
   pan: { min: -1, max: 1 },
 }
 
+export type TrackKind = 'drums' | 'synth' | 'audio'
+export const MAX_CLIPS = 16
+/** How far a clip can be shifted off its step, in seconds, to line a recording up by ear. */
+export const NUDGE_MAX = 1
+
+/** A recording or audio file placed on an audio track. */
+export interface AudioClip {
+  id: string
+  sample: SampleRef
+  /** The step of the song (counted from its start) the clip begins on. */
+  startStep: number
+  /** Seconds later (or, below zero, earlier) than that step. Absent means exactly on it. */
+  nudge?: number
+}
+
 export interface Track {
   id: string
   name: string
-  kind: 'drums' | 'synth'
-  preset: DrumKit | SynthPreset
+  kind: TrackKind
+  /** The kit or synth sound; 'audio' for an audio track. */
+  preset: DrumKit | SynthPreset | 'audio'
   /** null for drum tracks. */
   params: SynthParams | null
   volume: number
@@ -137,6 +153,8 @@ export interface Track {
   voiceLevels?: Partial<Record<DrumVoice, number>>
   /** Drum tracks: sounds replaced by an imported audio file. */
   samples?: Partial<Record<DrumVoice, SampleRef>>
+  /** Audio tracks: what is on the track, in no particular order. */
+  clips?: AudioClip[]
   /** Synth tracks: an imported sound played at the pitch of each note, instead of the synth. */
   sample?: InstrumentSample
 }

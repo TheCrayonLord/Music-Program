@@ -152,3 +152,13 @@ test('samplePeaks gives the loudest point of each slice, for drawing the sound',
   expect(samplePeaks('r', 4)).toEqual([1, 3, 5, 7])
   expect(samplePeaks('nope', 4)).toBeUndefined()
 })
+
+test('a long recording or backing track may be far larger than a drum sound, within limits', async () => {
+  h.decode.mockResolvedValue(audio(120))
+  await expect(importSample(file('Vocal.wav', 12_000_000))).rejects.toThrow(/too large/)
+  const ref = await importSample(file('Vocal.wav', 12_000_000), { long: true })
+  expect(ref.name).toBe('Vocal')
+  h.decode.mockResolvedValue(audio(400))
+  await expect(importSample(file('Epic.wav', 1000), { long: true })).rejects.toThrow(/longer than 5 minutes/)
+  await expect(importSample(file('Huge.wav', 50_000_000), { long: true })).rejects.toThrow(/under 40 MB/)
+})

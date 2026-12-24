@@ -241,7 +241,7 @@ export function TrackSettings() {
     store.setUi({ trackId: tracks[tracks.findIndex((t) => t.id === track.id) + 1].id })
   }
   const presets: readonly (DrumKit | SynthPreset)[] =
-    track.kind === 'drums' ? DRUM_KITS_LIST : SYNTH_PRESET_LIST
+    track.kind === 'drums' ? DRUM_KITS_LIST : track.kind === 'synth' ? SYNTH_PRESET_LIST : []
 
   const patch = (change: Partial<Omit<Track, 'id' | 'kind'>>, mergeKey?: string) =>
     store.edit((p) => updateTrack(p, track.id, change), mergeKey && `${mergeKey}:${track.id}`)
@@ -276,16 +276,20 @@ export function TrackSettings() {
         <button onClick={() => store.setUi({ screen: 'main' })}>Done</button>
       </div>
 
-      <h3 id="sound-heading">{track.kind === 'drums' ? 'Kit' : 'Sound'}</h3>
-      <RadioGroup
-        className="preset-grid"
-        labelledBy="sound-heading"
-        options={presets}
-        value={track.preset}
-        onChange={choosePreset}
-      >
-        {(preset) => PRESET_LABELS[preset]}
-      </RadioGroup>
+      {track.kind !== 'audio' && (
+        <>
+          <h3 id="sound-heading">{track.kind === 'drums' ? 'Kit' : 'Sound'}</h3>
+          <RadioGroup
+            className="preset-grid"
+            labelledBy="sound-heading"
+            options={presets}
+            value={track.preset as DrumKit | SynthPreset}
+            onChange={choosePreset}
+          >
+            {(preset) => PRESET_LABELS[preset]}
+          </RadioGroup>
+        </>
+      )}
 
       {track.params && (
         <>
